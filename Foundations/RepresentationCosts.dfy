@@ -1,5 +1,34 @@
 include "../Arithmetic/PolynomialBounds.dfy"
 
+// One structural layer; a flat collection has childVolume zero. Each dimension
+// is independently bounded, so children need not attain their maxima together.
+ghost function StructuralVolumeBound(count:nat, childVolume:nat):nat
+{ count*(1+childVolume) }
+
+// Representation-size envelope derived from structural volume and leaf bits.
+ghost function RepresentationSizeBound(volume:nat, bits:nat):(size:nat)
+  requires 1 <= bits
+  ensures 1 <= size
+{ 1+3*volume*bits }
+
+// Weighted tariff for traversal, equality and materialization.
+ghost function {:opaque} CostRepresentation(work:nat, size:nat, operandSize:nat):(cost:nat)
+  ensures work <= cost
+  ensures work > 0 ==> size+operandSize < cost
+{
+  var width := 1+size+operandSize;
+  var charge := work*width*width;
+  assert work <= charge && (work > 0 ==> size+operandSize < charge) by {
+    nat_multiplication_monotonic(work, 1, width);
+    nat_multiplication_monotonic(work*width, 1, width);
+    if work > 0 {
+      nonnegative_product_monotonic(1, 1, work, width);
+      nat_multiplication_monotonic(width, 1, work*width);
+    }
+  }
+  charge
+}
+
 // The bound is a proof scale. The weights alone determine representation sizes.
 datatype SetContext<!E> = BitSetCost(ghost weight:E -> nat, ghost bound:nat := 0)
 
@@ -16,21 +45,6 @@ ghost function MapKeyContext<K,V>(context:MapContext<K,V>):SetContext<K>
 
 ghost function NestedMapKeyContext<K,V,W>(context:NestedMapContext<K,V,W>):MapContext<K,V>
 { BitMapCost(context.keyWeight, context.innerValueWeight, context.bound) }
-
-// Weighted tariff for traversal, equality and materialization.
-ghost function {:opaque} CostRepresentation(work:nat, size:nat, operandSize:nat):(cost:nat)
-  ensures work <= cost
-  ensures work > 0 ==> size+operandSize < cost
-{
-  var width := 1+size+operandSize;
-  nat_multiplication_monotonic(work, 1, width);
-  nat_multiplication_monotonic(work*width, 1, width);
-  if work > 0 then
-    nonnegative_product_monotonic(1, 1, work, width);
-    nat_multiplication_monotonic(width, 1, work*width);
-    work*width*width
-  else 0
-}
 
 // Common budget for a collection step, a fixed factory charge or linear arithmetic.
 ghost function {:opaque} BudgetPrimitiveStep(n:nat):(budget:nat)

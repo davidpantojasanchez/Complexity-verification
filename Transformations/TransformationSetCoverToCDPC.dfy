@@ -10,8 +10,23 @@ include "../Foundations/LoopCosts.dfy"
 include "../Collections/ConcreteSet.dfy"
 include "../Collections/ConcreteMap.dfy"
 
-// Multiplicity-based construction. Functional reduction correctness remains
-// separate; these contracts cover output size, numeric lengths and weighted work.
+/*
+To prove the NP-hardness of CDPC, we have:
+(1) Mathematically reduced the known NP-hard problem Set Cover to CDPC.
+(2) Demonstrated that the transformation used in the reduction is polynomial.
+(3) Demonstrated that the result of the transformation is polynomial.
+Note that one could argue that (3) is redundant because (2) implies (3).
+Sill, we have chosen to prove (3) independently for completeness.
+(1) is proven in ReductionSetCoverToCDPC.dfy.
+(2) is partly* proven with TransformSetCoverToCDPC, which implements the defined
+mathematical reduction in a time bounded by BudgetTransformSetCoverToCDPC.
+(3) is partly* proven with TransformSetCoverToCDPC, which bounds the size of the
+resulting problem with BudgetSetCoverToCDPCOutputSize.
+*Similarly to the rest of the polynomiality proofs, these bounding functions are
+proven polynomial in PolynomialSetCover.dfy.
+*/
+
+// Transformation method that implements the mathematical reduction defined in ReductionSetCoverToCDPC.dfy.
 method TransformSetCoverToCDPC<T(!new)>(instance:SetSystemInstance<T>, ghost weight:T -> nat)
     returns (r:CDPCSetInstance<T>, ghost counter:nat)
   // Representation in
@@ -86,7 +101,7 @@ method PrepareSourceSets<T(!new)>(S:SetSet<T>, ghost weight:T -> nat, ghost n:na
   cardinalityS, counter := noemptyS.Count(counter, context);
 }
 
-method BuildQuestions<T(!new)>(
+method AddPrivateQuestion<T(!new)>(
     S:SetSet<T>, privateQuestion:Set<T>, ghost weight:T -> nat, ghost n:nat, ghost bits:nat, ghost counter_in:nat)
     returns (questions:SetSet<T>, ghost counter:nat)
   requires 1 <= n && NatBits(CDPCConstructionValueBound(n)) <= bits
@@ -110,7 +125,7 @@ method BuildQuestions<T(!new)>(
   questions, counter := questions.Add(privateQuestion, counter_in, context);
 }
 
-method BuildOutputQuestionSets<T(!new)>(
+method BuildQuestionSets<T(!new)>(
     S:SetSet<T>, privateQuestion:Set<T>, ghost weight:T -> nat, ghost n:nat, ghost bits:nat, ghost counter_in:nat)
     returns (questions:SetSet<T>, privateQuestions:SetSet<T>, ghost counter:nat)
   requires 1 <= n && NatBits(CDPCConstructionValueBound(n)) <= bits
@@ -121,7 +136,7 @@ method BuildOutputQuestionSets<T(!new)>(
   requires S.Valid()
   ensures questions.Valid() && privateQuestions.Valid()
   ensures counter_in < counter
-  ensures counter <= counter_in + BudgetBuildOutputQuestionSets(n, bits)
+  ensures counter <= counter_in + BudgetBuildQuestionSets(n, bits)
   ensures questions.Model() == S.Model()+{privateQuestion.Model()}
   ensures privateQuestions.Model() == {privateQuestion.Model()}
   ensures questions.Cardinality() <= S.Cardinality()+1
@@ -132,7 +147,7 @@ method BuildOutputQuestionSets<T(!new)>(
 {
   ghost var context := BitSetCost(weight, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
-  questions, counter := BuildQuestions(S, privateQuestion, weight, n, bits, counter_in);
+  questions, counter := AddPrivateQuestion(S, privateQuestion, weight, n, bits, counter_in);
   privateQuestions, counter := New_SetSet(counter);
   privateQuestions, counter := privateQuestions.Add(privateQuestion, counter, context);
 }
@@ -226,7 +241,7 @@ method HandleNontrivialCase<T(!new)>(
   
   var questions:SetSet<T>;
   var privateQuestions:SetSet<T>;
-  questions, privateQuestions, counter := BuildOutputQuestionSets(S, privateQuestion, weight, n, bits, counter);
+  questions, privateQuestions, counter := BuildQuestionSets(S, privateQuestion, weight, n, bits, counter);
   S.u_volume_bound(n, n);
 
   var privateLower, fitnessUpper:Rational;
@@ -237,7 +252,7 @@ method HandleNontrivialCase<T(!new)>(
     CDPCThresholds(privateLower, Rational(1, 1), Rational(0, 1), fitnessUpper)), counter;
 }
 
-// Add a candidate type for every element in U, with multiplicity omega
+// Each source element contributes multiplicity omega to its answer type.
 method {:isolate_assertions} BuildElementCandidates<T(!new)>(U:Set<T>, S:SetSet<T>, privateQuestion:Set<T>, omega:nat,
     ghost weight:T -> nat, ghost n:nat, ghost bits:nat, ghost counter_in:nat)
     returns (fitness:Map_MapSet_T<T, bool, bool>, multiplicity:Map_MapSet_T<T, bool, nat>, ghost counter:nat)
@@ -307,7 +322,7 @@ method {:isolate_assertions} BuildElementCandidates<T(!new)>(U:Set<T>, S:SetSet<
   {
     linear_loop_budget_step(counter_start_loop, BudgetCandidateStep(n, bits), U.Cardinality() - remainingElements.Cardinality());
     remainingElements, fitness, multiplicity, remainingElementsEmpty, counter :=
-      BuildElementCandidatesLoop(remainingElements, fitness, multiplicity, S, privateQuestion, omega,
+      AddElementCandidate(remainingElements, fitness, multiplicity, S, privateQuestion, omega,
         U.Cardinality()-remainingElements.Cardinality(), weight, n, bits, counter);
   }
   linear_loop_budget_bound(counter_start_loop, BudgetCandidateStep(n, bits), U.Cardinality(), n);
@@ -391,7 +406,7 @@ method BuildSetCandidates<T(!new)>(S:SetSet<T>, privateQuestion:Set<T>, fitness_
   {
     linear_loop_budget_step(setStart, BudgetCandidateStep(n, bits), S.Cardinality() - remainingSelectedQuestions.Cardinality());
     remainingSelectedQuestions, fitness, multiplicity, remainingSelectedQuestionsEmpty, counter :=
-      BuildSetCandidatesLoop(remainingSelectedQuestions, fitness, multiplicity, S, privateQuestion, weight, n, bits, counter);
+      AddSetCandidate(remainingSelectedQuestions, fitness, multiplicity, S, privateQuestion, weight, n, bits, counter);
   }
   linear_loop_budget_bound(setStart, BudgetCandidateStep(n, bits), S.Cardinality(), n);
 }
@@ -495,7 +510,7 @@ method {:isolate_assertions} AddNullCandidate<T(!new)>(S:SetSet<T>, privateQuest
 }
 
 // Build one element's answer map and add its multiplicity, merging coincident candidates.
-method {:isolate_assertions} BuildElementCandidatesLoop<T(!new)>(
+method {:isolate_assertions} AddElementCandidate<T(!new)>(
     remainingElements_in:Set<T>,
     fitness_in:Map_MapSet_T<T, bool, bool>,
     multiplicity_in:Map_MapSet_T<T, bool, nat>,
@@ -740,7 +755,7 @@ method BuildElementCandidateQuestionsLoop<T(!new)>(
 }
 
 // Add a unit-multiplicity set candidate answering true to its own question and the private question.
-method BuildSetCandidatesLoop<T(!new)>(
+method AddSetCandidate<T(!new)>(
     remainingSelectedQuestions_in:SetSet<T>,
     fitness_in:Map_MapSet_T<T, bool, bool>,
     multiplicity_in:Map_MapSet_T<T, bool, nat>,

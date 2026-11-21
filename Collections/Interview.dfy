@@ -1,5 +1,5 @@
 include "../Foundations/RepresentationCosts.dfy"
-include "../Foundations/CollectionRepresentation.dfy"
+include "../Foundations/CollectionMaxima.dfy"
 
 /*
 Trait for finite binary CDPC interviews.
@@ -21,7 +21,6 @@ datatype InterviewModel<Q(==)> =
   Ask(question:Q,
       trueBranch:InterviewModel<Q>,
       falseBranch:InterviewModel<Q>)
-
 
 ghost function {:opaque} InterviewQuestions<Q>(tree:InterviewModel<Q>):set<Q>
   decreases tree
@@ -63,7 +62,6 @@ ghost predicate {:opaque} InterviewFits<Q>(tree:InterviewModel<Q>, remaining:set
     InterviewFits(whenTrue, remaining - {question}) &&
     InterviewFits(whenFalse, remaining - {question})
 }
-
 
 lemma interview_step<Q>(tree:InterviewModel<Q>, remaining:set<Q>)
   requires tree.Ask?
@@ -116,8 +114,6 @@ lemma interview_depth_bound<Q>(tree:InterviewModel<Q>, remaining:set<Q>)
     reveal InterviewDepth();
   }
 }
-
-
 
 // Traversal positions, not heap sharing: both child positions contribute.
 ghost function InterviewSize<Q>(tree:InterviewModel<Q>, weight:Q -> nat):nat

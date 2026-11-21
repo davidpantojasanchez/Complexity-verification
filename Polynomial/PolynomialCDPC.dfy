@@ -11,12 +11,15 @@ include "../Foundations/ExactCollectionSizes.dfy"
 include "../Foundations/CollectionLaws.dfy"
 include "../Foundations/LoopCosts.dfy"
 include "../Arithmetic/CostedArithmetic.dfy"
-// Complexity models and polynomial bounds for CDPC verification,
-// incoming transformation, certificate size and output representation.
-// These proofs depend on problem models and collection interfaces, not algorithms.
 
+/*
+Formally demonstrates that the function bounds estabilished in the verifications and 
+transformations (verification time, transformation time, short certificate size, and
+transformation output size) are polynomial, using the generic and reusable IsPolynomial
+and HasPolynomialBound predicates.
+*/
 
-// Principal polynomial-time, certificate-size and transformation results
+// Main results
 
 lemma budget_verify_cdpc_is_polynomial()
   ensures HasPolynomialBound((n:nat) => true, (n:nat) => n, BudgetVerifyCDPC, VerifyCDPCBudgetCoefficient, 21)
@@ -46,11 +49,11 @@ lemma set_cover_to_cdpc_output_size_is_polynomial()
   polynomial_witness((n:nat) => true, (n:nat) => n, BudgetSetCoverToCDPCOutputSize, SetCoverToCDPCOutputSizeCoefficient, 20);
 }
 
+// Other results and auxiliary lemmas
 
-// Auxiliary lemmas
+// Bounds in canonical sizes
 
-// This corollary is included for completeness and is not needed by the complexity analyses.
-// It expresses the verifier budget in terms of the instance size for a short certificate.
+// With a short certificate, the verifier budget is bounded in the instance size alone.
 lemma budget_verify_cdpc_short_input_bound<Q(!new)>(instance:CDPCInstance<Q>, interview:Interview<Q>, weight:Q -> nat)
   requires interview.Size(weight) <= BudgetCDPCCertificateSize(instance.Size(weight))
   ensures var instanceSize := instance.Size(weight);
@@ -140,7 +143,7 @@ lemma {:isolate_assertions} cdpc_construction_output_input_bound<T(!new)>(
       representation_member_setset(S.Model(), weight, question);
       forall value | value in question
         ensures weight(value) <= bits
-      { representation_member_set(question, weight, value); }
+      { max_leaf_bits_member_set(question, weight, value); }
     }
   }
   assert CDPCConstructionOutputBounds(r, n, source);
@@ -155,7 +158,8 @@ lemma {:isolate_assertions} cdpc_construction_output_input_bound<T(!new)>(
 }
 
 
-// Bound the internal scale in the exact size of the entire supplied input.
+// Internal phase and representation bounds
+
 lemma cdpc_input_size_bound_polynomial<Q(!new)>(instance:CDPCInstance<Q>, interview:Interview<Q>, weight:Q -> nat)
   ensures var input := CDPCInputSize(instance, interview, weight);
     input <= CDPCInputSizeBound(instance, interview, weight) <=
@@ -585,23 +589,21 @@ lemma cdpc_construction_multiplicity_bound(previous:nat, omega:nat, processed:na
   nonnegative_product_monotonic(processed+1, omega, n, 2*n*n);
 }
 
-// Functions and predicates
+// Public budgets in canonical sizes
 
-ghost function BudgetVerifyCDPC(n:nat):(bound:nat)
-  ensures bound <= VerifyCDPCBudgetCoefficient*NatPower(n+1, 21)
+ghost function BudgetVerifyCDPC(n:nat):nat
 { VerifyCDPCBudgetCoefficient*NatPower(n+1, 21) }
 
-ghost function BudgetCDPCCertificateSize(n:nat):(bound:nat)
-  ensures bound <= CDPCCertificateSizeCoefficient*NatPower(n+1, 3)
+ghost function BudgetCDPCCertificateSize(n:nat):nat
 { CDPCCertificateSizeCoefficient*NatPower(n+1, 3) }
 
-ghost function BudgetTransformSetCoverToCDPC(n:nat):(bound:nat)
-  ensures bound <= SetCoverToCDPCBudgetCoefficient*NatPower(n+1, 56)
+ghost function BudgetTransformSetCoverToCDPC(n:nat):nat
 { SetCoverToCDPCBudgetCoefficient*NatPower(n+1, 56) }
 
-ghost function BudgetSetCoverToCDPCOutputSize(n:nat):(bound:nat)
-  ensures bound <= SetCoverToCDPCOutputSizeCoefficient*NatPower(n+1, 20)
+ghost function BudgetSetCoverToCDPCOutputSize(n:nat):nat
 { SetCoverToCDPCOutputSizeCoefficient*NatPower(n+1, 20) }
+
+// Phase budgets and supporting measures
 
 ghost function {:opaque} BudgetVerifyCDPCPhase(n:nat):(budget:nat)
   ensures 2*BudgetPrimitiveStep(n)+(2*n*n+2)*(3*BudgetPrimitiveStep(n))+382*NatPower(n+1, 5) <= budget
@@ -779,7 +781,7 @@ ghost function BudgetCDPCTree(nodes:nat, n:nat):nat
 ghost function BudgetPrepareSourceSets(n:nat, bits:nat):nat
 { 3*BudgetCDPCConstructionPrimitive(n, bits) }
 
-ghost function BudgetBuildOutputQuestionSets(n:nat, bits:nat):nat
+ghost function BudgetBuildQuestionSets(n:nat, bits:nat):nat
 { 3*BudgetCDPCConstructionPrimitive(n, bits) }
 
 ghost function BudgetHandlePositiveCase(n:nat, bits:nat):nat

@@ -8,8 +8,6 @@ include "../Collections/Set.dfy"
 include "../Collections/Map.dfy"
 include "../Arithmetic/CostedArithmetic.dfy"
 
-// Methods
-
 // Classification and privacy checks
 
 method CheckClassification<Q(!new)>(

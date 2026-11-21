@@ -1,4 +1,4 @@
-include "CollectionUpdates.dfy"
+include "Set.dfy"
 
 
 class ConcreteSet<T(==)> extends Set<T> {
@@ -31,7 +31,7 @@ class ConcreteSet<T(==)> extends Set<T> {
   {
     reveal Model();
     e :| e in elements;
-    representation_member_set(Model(), context.weight, e);
+    max_leaf_bits_member_set(Model(), context.weight, e);
     counter_out := counter_in + Cost(1, 0, context);
   }
 
@@ -504,4 +504,27 @@ method NewWithUniverse_SetSetSet<T(==)>(ghost U:set<set<set<T>>>, ghost counter_
 {
   R := new ConcreteSetSetSet({}, U);
   counter_out := counter_in + CostNew_SetFamily();
+}
+
+
+lemma add_universe_measures_set_set<T>(before:SetSet<T>, result:SetSet<T>, element:Set<T>)
+  requires result.Universe() == before.Universe() + {element.Model()}
+  ensures result.UCardinality1() ==
+    (if element.Cardinality() <= before.UCardinality1() then before.UCardinality1() else element.Cardinality())
+{
+  reveal before.UCardinality1(), result.UCardinality1();
+  max_by_insert(before.Universe(), element.Model(), item => |item|);
+}
+
+lemma add_universe_measures_set_set_set<T>(before:SetSetSet<T>, result:SetSetSet<T>, element:SetSet<T>)
+  requires result.Universe() == before.Universe() + {element.Model()}
+  ensures result.UCardinality1() ==
+    (if element.Cardinality() <= before.UCardinality1() then before.UCardinality1() else element.Cardinality())
+  ensures result.UCardinality2() ==
+    (if element.Cardinality1() <= before.UCardinality2() then before.UCardinality2() else element.Cardinality1())
+{
+  reveal before.UCardinality1(), result.UCardinality1();
+  reveal before.UCardinality2(), result.UCardinality2();
+  max_by_insert(before.Universe(), element.Model(), item => |item|);
+  max_by_insert(before.Universe(), element.Model(), item => MaxCardinality_set(item));
 }

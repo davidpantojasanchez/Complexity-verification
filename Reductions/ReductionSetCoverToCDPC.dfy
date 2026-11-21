@@ -4,12 +4,19 @@ include "../Problems/SetCover.dfy"
 include "../Problems/CDPCLemmas.dfy"
 /*
 Reduction Set Cover -> CDPC
-The questions are the sets in S. After removing the empty set from S, {} is reserved as the private question
+
+Together with TransformationSetCoverToCDPC.dfy and PolynomialCDPC.dfy,
+demonstrates the NP-hardness of CDPC.
+
+SetCoverToCDPC is the transformation function, which is implemented via a
+method instrumented with a counter in TransformationSetCoverToCDPC.dfy.
+
+set_cover_to_cdpc_correct is the lemma that demonstrates the mathematical
+correctness of the reduction.
+
 */
 
-// Correctness of the reduction
-
-
+// Lemma that demonstrates the correctness of the reduction
 lemma set_cover_to_cdpc_correct<T(!new)>(instance:SetCoverModel<T>)
   requires SetCoverValidInstance(instance)
   ensures SetCover(instance) <==> CDPC(SetCoverToCDPC(instance))
@@ -108,6 +115,8 @@ lemma set_cover_cdpc_extract_cover<T(!new)>(U:set<T>, S:set<set<T>>, k:nat, inte
   // set_cover_cdpc_false_classification with sum uniqueness to show that no
   // element remains uncovered. Do not infer a bound on the whole tree.
 
+
+// The questions are the sets in S. After removing the empty set from S, {} is reserved as the private question
 ghost function SetCoverToCDPC<T(!new)>(instance:SetCoverModel<T>)
     : (r:CDPCModel<set<T>>)
   requires SetCoverValidInstance(instance)

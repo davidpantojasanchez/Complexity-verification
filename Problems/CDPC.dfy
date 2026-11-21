@@ -59,13 +59,9 @@ ghost predicate {:opaque} CDPCInterviewSemantics<Q(!new)>(
   decreases interview, 0
 {
   match interview
-  // * Caso base
   case End =>
-    // Se ha obtenido la información necesaria según x e y
     ClassificationDecided(candidates, fitness, multiplicity, thresholds.fitnessLower, thresholds.fitnessUpper) &&
-    // Por cada caractrística privada, no se ha inferido más información que la permitida por a y b
     PrivateSafe(candidates, multiplicity, privateQuestions, thresholds.privateLower, thresholds.privateUpper)
-  // * Casos recursivos
   case Ask(question, whenTrue, whenFalse) =>
     CDPCBranch(
       fitness, multiplicity, privateQuestions,
@@ -92,7 +88,7 @@ ghost predicate {:opaque} CDPCBranch<Q(!new)>(
 {
   if candidates == {} then interview.End?
   else
-    PrivateSafe(candidates, multiplicity, privateQuestions, thresholds.privateLower, thresholds.privateUpper) &&      // No es necesario
+    PrivateSafe(candidates, multiplicity, privateQuestions, thresholds.privateLower, thresholds.privateUpper) &&
     CDPCInterviewSemantics(fitness, multiplicity, privateQuestions, thresholds, candidates, interview)
 }
 
@@ -144,11 +140,11 @@ ghost predicate {:opaque} MultiplicitySum<Q(!new)>(candidates:set<Candidate<Q>>,
 {
   exists enumeration:seq<Candidate<Q>> |
     multiset(enumeration) == multiset(candidates) &&
-    (forall candidate | candidate in enumeration :: candidate in multiplicity.Keys) ::    // Debería ser consecuencia de la precondición, pero la demostración no es trivial. Dejarlo aquí parece la solución más sencilla. La alternativa sería añadir un lema.
+    // State key membership explicitly for the sequence sum's precondition.
+    (forall candidate | candidate in enumeration :: candidate in multiplicity.Keys) ::
     sum == SequenceMultiplicitySum(enumeration, multiplicity)
 }
 
-// Aux function for MultiplicitySum
 ghost function SequenceMultiplicitySum<Q(!new)>(candidates:seq<Candidate<Q>>, multiplicity:map<Candidate<Q>, nat>):nat
   requires forall candidate | candidate in candidates :: candidate in multiplicity.Keys
   decreases |candidates|

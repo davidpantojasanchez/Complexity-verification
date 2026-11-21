@@ -8,7 +8,19 @@ include "../Arithmetic/BitLengths.dfy"
 include "../Foundations/CollectionLaws.dfy"
 include "../Foundations/LoopCosts.dfy"
 
-// Every positive instance has an initialized, correct certificate of linear size.
+/*
+To prove the NP membership of Set Cover, we need to demonstrate the following:
+(1) Short-certificate completeness: Every positive instance has a polynomial correct certificate.
+(2) Absence of false positives: No admissible certificate wrongly accepts a negative instance.
+(3) Complete polynomial verification: The verifier runs in polynomial time (with respect to the
+    instance and the certificate), including rejects, for every instance and certificate.
+SetCoverHasShortCertificate partly* proves (1).
+VerifySetCover proves (2) and partly* (3).
+*For (1) and (3), here we prove a Budget...(instance) bound, which then is proven polynomial with
+the generic predicate IsPolynomial in PolynomialSetCover.dfy.
+*/
+
+// Every positive instance has an initialized, correct certificate of polynomial size.
 ghost method SetCoverHasShortCertificate<T>(instance:SetSystemInstance<T>) returns (certificate:SetSet<T>)
   requires instance.universe.Init() && instance.sets.Init()
   requires SetCoverValidInstance(instance.Model())
@@ -28,7 +40,8 @@ ghost method SetCoverHasShortCertificate<T>(instance:SetSystemInstance<T>) retur
   }
 }
 
-// Collection and arithmetic primitives advance one weighted counter.
+
+// Polynomial verification of certificates, ensuring the absence of false positives.
 method VerifySetCover<T>(instance:SetSystemInstance<T>, certificate:SetSet<T>, ghost weight:T -> nat)
     returns (accepted:bool, ghost counter:nat)
   requires instance.universe.Init() && instance.sets.Init() && certificate.Init()
@@ -134,7 +147,7 @@ method CheckSetCoverCertificateAdmissible<T>(U:Set<T>, S:SetSet<T>, certificate:
 }
 
 
-// Verify coverage and cardinality after the public entry establishes admissibility.
+// Verify the certificate after admissibility has been established.
 method VerifySetCoverCore<T>(instance:SetSystemInstance<T>, certificate:SetSet<T>, ghost weight:T -> nat,
     ghost n:nat, ghost counter_in:nat)
     returns (accepted:bool, ghost counter:nat)

@@ -5,7 +5,7 @@ Traits for immutable maps
 Concrete implementations are defined in ConcreteMap.dfy.
 */
 
-// Shared structural model, universe relation and work for all map shapes.
+// Shared functionality between the different map traits.
 trait MapFamily<K, V> {
   ghost function Model():map<K, V>
   ghost function Universe():map<K, V>
@@ -76,9 +76,14 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
     ensures 1 <= size
     ensures Valid() ==> size <= USizeBound(keyWeight, valueWeight)
   {
-    representation_bound_map(Model(), keyWeight, valueWeight);
-    representation_submap_map(Model(), Universe(), keyWeight, valueWeight, Valid());
-    RepresentationSizeBound_map(Model(), keyWeight, valueWeight)
+    var size := RepresentationSizeBound(VolumeBound(), LeafBits(keyWeight, valueWeight));
+    assert Valid() ==> size <= USizeBound(keyWeight, valueWeight) by {
+      if Valid() {
+        representation_size_bound_monotonic(VolumeBound(), LeafBits(keyWeight, valueWeight), UVolumeBound(), ULeafBits(keyWeight, valueWeight));
+      }
+    }
+    assert size == RepresentationSizeBound_map(Model(), keyWeight, valueWeight);
+    size
   }
 
   ghost function USizeBound(keyWeight:T0 -> nat, valueWeight:T1 -> nat):(size:nat)
@@ -87,7 +92,9 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
     ensures UCardinality() <= size
     ensures 1 <= size
   {
-    RepresentationSizeBound_map(Universe(), keyWeight, valueWeight)
+    var size := RepresentationSizeBound(UVolumeBound(), ULeafBits(keyWeight, valueWeight));
+    assert size == RepresentationSizeBound_map(Universe(), keyWeight, valueWeight);
+    size
   }
 
   ghost function LeafBits(keyWeight:T0 -> nat, valueWeight:T1 -> nat):(bits:nat)
@@ -259,9 +266,14 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
     ensures 1 <= size
     ensures Valid() ==> size <= USizeBound(keyWeight, innerValueWeight, valueWeight)
   {
-    representation_bound_map_map_t(Model(), keyWeight, innerValueWeight, valueWeight);
-    representation_submap_map_map_t(Model(), Universe(), keyWeight, innerValueWeight, valueWeight, Valid());
-    RepresentationSizeBound_map_map_t(Model(), keyWeight, innerValueWeight, valueWeight)
+    var size := RepresentationSizeBound(VolumeBound(), LeafBits(keyWeight, innerValueWeight, valueWeight));
+    assert Valid() ==> size <= USizeBound(keyWeight, innerValueWeight, valueWeight) by {
+      if Valid() {
+        representation_size_bound_monotonic(VolumeBound(), LeafBits(keyWeight, innerValueWeight, valueWeight), UVolumeBound(), ULeafBits(keyWeight, innerValueWeight, valueWeight));
+      }
+    }
+    assert size == RepresentationSizeBound_map_map_t(Model(), keyWeight, innerValueWeight, valueWeight);
+    size
   }
 
   ghost function USizeBound(keyWeight:T0 -> nat, innerValueWeight:T1 -> nat, valueWeight:T2 -> nat):(size:nat)
@@ -271,8 +283,10 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
     ensures UVolumeBoundKeys() <= size
     ensures 1 <= size
   {
+    var size := RepresentationSizeBound(UVolumeBound(), ULeafBits(keyWeight, innerValueWeight, valueWeight));
     reveal UCardinalityKeys();
-    RepresentationSizeBound_map_map_t(Universe(), keyWeight, innerValueWeight, valueWeight)
+    assert size == RepresentationSizeBound_map_map_t(Universe(), keyWeight, innerValueWeight, valueWeight);
+    size
   }
 
   ghost function LeafBits(keyWeight:T0 -> nat, innerValueWeight:T1 -> nat, valueWeight:T2 -> nat):(bits:nat)
@@ -478,9 +492,14 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
     ensures 1 <= size
     ensures Valid() ==> size <= USizeBound(keyWeight, valueWeight)
   {
-    representation_bound_map_set_t(Model(), keyWeight, valueWeight);
-    representation_submap_map_set_t(Model(), Universe(), keyWeight, valueWeight, Valid());
-    RepresentationSizeBound_map_set_t(Model(), keyWeight, valueWeight)
+    var size := RepresentationSizeBound(VolumeBound(), LeafBits(keyWeight, valueWeight));
+    assert Valid() ==> size <= USizeBound(keyWeight, valueWeight) by {
+      if Valid() {
+        representation_size_bound_monotonic(VolumeBound(), LeafBits(keyWeight, valueWeight), UVolumeBound(), ULeafBits(keyWeight, valueWeight));
+      }
+    }
+    assert size == RepresentationSizeBound_map_set_t(Model(), keyWeight, valueWeight);
+    size
   }
 
   ghost function USizeBound(keyWeight:K -> nat, valueWeight:V -> nat):(size:nat)
@@ -490,8 +509,10 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
     ensures UVolumeBoundKeys() <= size
     ensures 1 <= size
   {
+    var size := RepresentationSizeBound(UVolumeBound(), ULeafBits(keyWeight, valueWeight));
     reveal UCardinalityKeys();
-    RepresentationSizeBound_map_set_t(Universe(), keyWeight, valueWeight)
+    assert size == RepresentationSizeBound_map_set_t(Universe(), keyWeight, valueWeight);
+    size
   }
 
   ghost function LeafBits(keyWeight:K -> nat, valueWeight:V -> nat):(bits:nat)
@@ -688,33 +709,42 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
     Size_map(Model(), key => Size_map(key, child => Size_set(child, keyWeight), innerValueWeight), valueWeight)
   }
 
-  ghost function SizeBound(keyWeight:K -> nat, innerValueWeight:V -> nat, valueWeight:R -> nat):(size:nat)
+  ghost function {:opaque} SizeBound(keyWeight:K -> nat, innerValueWeight:V -> nat, valueWeight:R -> nat):(size:nat)
     ensures size == RepresentationSizeBound(VolumeBound(), LeafBits(keyWeight, innerValueWeight, valueWeight))
+    ensures size == RepresentationSizeBound_map_mapset_t(Model(), keyWeight, innerValueWeight, valueWeight)
     ensures VolumeBound() <= size && LeafBits(keyWeight, innerValueWeight, valueWeight) <= size
     ensures Cardinality() <= size && CardinalityKeys() <= size && CardinalityKeysKeys() <= size
     ensures VolumeBoundKeys() <= size && VolumeBoundKeysKeys() <= size
     ensures 1 <= size
     ensures Valid() ==> size <= USizeBound(keyWeight, innerValueWeight, valueWeight)
   {
+    var size := RepresentationSizeBound(VolumeBound(), LeafBits(keyWeight, innerValueWeight, valueWeight));
     assert CardinalityKeysKeys() <= VolumeBoundKeys();
     assert VolumeBoundKeys() <= VolumeBound();
-    representation_bound_map_mapset_t(Model(), keyWeight, innerValueWeight, valueWeight);
-    representation_submap_map_mapset_t(Model(), Universe(), keyWeight, innerValueWeight, valueWeight, Valid());
+    assert Valid() ==> size <= USizeBound(keyWeight, innerValueWeight, valueWeight) by {
+      if Valid() {
+        representation_size_bound_monotonic(VolumeBound(), LeafBits(keyWeight, innerValueWeight, valueWeight), UVolumeBound(), ULeafBits(keyWeight, innerValueWeight, valueWeight));
+      }
+    }
     nat_multiplication_monotonic(3*VolumeBound(), 1, LeafBits(keyWeight, innerValueWeight, valueWeight));
-    RepresentationSizeBound_map_mapset_t(Model(), keyWeight, innerValueWeight, valueWeight)
+    assert size == RepresentationSizeBound_map_mapset_t(Model(), keyWeight, innerValueWeight, valueWeight);
+    size
   }
 
-  ghost function USizeBound(keyWeight:K -> nat, innerValueWeight:V -> nat, valueWeight:R -> nat):(size:nat)
+  ghost function {:opaque} USizeBound(keyWeight:K -> nat, innerValueWeight:V -> nat, valueWeight:R -> nat):(size:nat)
     ensures size == RepresentationSizeBound(UVolumeBound(), ULeafBits(keyWeight, innerValueWeight, valueWeight))
+    ensures size == RepresentationSizeBound_map_mapset_t(Universe(), keyWeight, innerValueWeight, valueWeight)
     ensures UVolumeBound() <= size && ULeafBits(keyWeight, innerValueWeight, valueWeight) <= size
     ensures UCardinality() <= size && UCardinalityKeys() <= size && UCardinalityKeysKeys() <= size
     ensures UVolumeBoundKeys() <= size && UVolumeBoundKeysKeys() <= size
     ensures 1 <= size
   {
+    var size := RepresentationSizeBound(UVolumeBound(), ULeafBits(keyWeight, innerValueWeight, valueWeight));
     reveal UCardinalityKeys(), UCardinalityKeysKeys();
     assert UCardinalityKeysKeys() <= UVolumeBoundKeys();
     assert UVolumeBoundKeys() <= UVolumeBound();
-    RepresentationSizeBound_map_mapset_t(Universe(), keyWeight, innerValueWeight, valueWeight)
+    assert size == RepresentationSizeBound_map_mapset_t(Universe(), keyWeight, innerValueWeight, valueWeight);
+    size
   }
 
   ghost function LeafBits(keyWeight:K -> nat, innerValueWeight:V -> nat, valueWeight:R -> nat):(bits:nat)

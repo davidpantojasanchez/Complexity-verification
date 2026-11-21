@@ -2,7 +2,19 @@ include "../Polynomial/PolynomialCDPC.dfy"
 include "../Collections/ConcreteInterview.dfy"
 include "VerificationCDPC_aux.dfy"
 
-// Every positive instance has an initialized, correct certificate of linear size.
+/*
+To prove the NP membership of CDPC, we need to demonstrate the following:
+(1) Short-certificate completeness: Every positive instance has a polynomial correct certificate.
+(2) Absence of false positives: No admissible certificate wrongly accepts a negative instance.
+(3) Complete polynomial verification: The verifier runs in polynomial time (with respect to the
+    instance and the certificate), including rejects, for every instance and certificate.
+CDPCHasShortCertificate partly* proves (1).
+VerifyCDPC proves (2) and partly* (3).
+*For (1) and (3), here we prove a Budget...(instance) bound, which then is proven polynomial with
+the generic predicate IsPolynomial in PolynomialCDPC.dfy.
+*/
+
+// Every positive instance has an initialized, correct certificate of polynomial size.
 ghost method CDPCHasShortCertificate<Q(!new)>(
     instance:CDPCInstance<Q>) returns (certificate:Interview<Q>)
   requires instance.questions.Init() && instance.fitness.Init() && instance.multiplicity.Init() && instance.privateQuestions.Init()
@@ -29,7 +41,8 @@ ghost method CDPCHasShortCertificate<Q(!new)>(
   }
 }
 
-// Exact rational verification with one additive weighted counter.
+
+// Polynomial verification of certificates, ensuring the absence of false positives.
 method VerifyCDPC<Q(!new)>(
     instance:CDPCInstance<Q>, interview:Interview<Q>, ghost weight:Q -> nat)
     returns (accepted:bool, ghost counter:nat)
@@ -82,6 +95,7 @@ method VerifyCDPC<Q(!new)>(
   budget_cdpc_tree_bound(interview.NodeCount(), 2*n*n+1, n);
   assert counter <= BudgetVerifyCDPCPhase(n);
 }
+
 
 // Stop counting as soon as the tree exceeds the budget.
 method CountInterviewBounded<Q(!new)>(
@@ -152,6 +166,7 @@ method CountInterviewBounded<Q(!new)>(
     counter_in, counter_in+nodeBudget, counter_in+nodeBudget+leftCount*nodeBudget, counter);
 }
 
+
 // Check question availability on every path after the bounded node count.
 method CheckInterviewFits<Q(!new)>(
     questions:Set<Q>, remaining:Set<Q>, interview:Interview<Q>,
@@ -205,6 +220,8 @@ method CheckInterviewFits<Q(!new)>(
   tree_budget_combine(interview.NodeCount(), trueBranch.NodeCount(), falseBranch.NodeCount(), (6*BudgetPrimitiveStep(n)), 1, counter_in, setupCounter, afterTrueCounter, counter);
 }
 
+
+// Verify the certificate after admissibility has been established.
 // Leaves must classify the remaining population while preserving privacy.
 // Internal nodes partition that population and validate both answer branches.
 method {:isolate_assertions} VerifyCDPCCore<Q(!new)>(
@@ -316,8 +333,9 @@ method {:isolate_assertions} VerifyCDPCCore<Q(!new)>(
   }
 }
 
-// An impossible answer must lead to End. Otherwise, check privacy before
-// continuing, even if the next node is a leaf.
+
+// An impossible answer must lead to End.
+// Otherwise, check privacy before continuing, even if the next node is a leaf.
 method CheckCDPCBranch<Q(!new)>(
     rootCandidates:Map_Map_T<Q, bool, bool>,
     candidates:Map_Map_T<Q, bool, bool>,

@@ -8,7 +8,23 @@ include "../Foundations/CollectionLaws.dfy"
 include "../Foundations/LoopCosts.dfy"
 include "../Collections/ConcreteSet.dfy"
 
-// Build the incidence representation, preserving source-label provenance.
+/*
+To prove the NP-hardness of Set Cover, we have:
+(1) Mathematically reduced the known NP-hard problem Hitting Set to Set Cover.
+(2) Demonstrated that the transformation used in the reduction is polynomial.
+(3) Demonstrated that the result of the transformation is polynomial.
+Note that one could argue that (3) is redundant because (2) implies (3).
+Sill, we have chosen to prove (3) independently for completeness.
+(1) is proven in ReductionHittingSetToSetCover.dfy.
+(2) is partly* proven with TransformHittingSetToSetCover, which implements the defined
+mathematical reduction in a time bounded by BudgetTransformHittingSetToSetCover.
+(3) is partly* proven with TransformHittingSetToSetCover, which bounds the size of the
+resulting problem with BudgetHittingSetToSetCoverOutputSize.
+*Similarly to the rest of the polynomiality proofs, these bounding functions are
+proven polynomial in PolynomialSetCover.dfy.
+*/
+
+// Transformation method that implements the mathematical reduction defined in ReductionHittingSetToSetCover.dfy.
 method {:isolate_assertions} TransformHittingSetToSetCover<T(!new)>(instance:SetSystemInstance<T>, ghost weight:T -> nat)
     returns (r:SetCoverSetInstance<T>, ghost counter:nat)
   // Representation in
@@ -42,11 +58,11 @@ method {:isolate_assertions} TransformHittingSetToSetCover<T(!new)>(instance:Set
     S.u_cardinality1_bound(|U.Model()|);
   }
   counter := 0;
-  // Edge case
   var empty_set:Set<T>; empty_set, counter := New_Set(counter);
   assert counter <= primitiveBudget;
   var S_contains_empty:bool; S_contains_empty, counter := S.Contains(empty_set, counter, context);
   assert counter <= 2*primitiveBudget;
+  // An empty source member makes the Hitting Set instance negative.
   if (S_contains_empty) {
     ghost var SS_universe := (set s | s in S.Model() :: {s});
     var SS:SetSetSet<T>; SS, counter := NewWithUniverse_SetSetSet(SS_universe, counter);
@@ -94,7 +110,6 @@ method {:isolate_assertions} TransformHittingSetToSetCover<T(!new)>(instance:Set
     hitting_set_output_input_bound(instance, r, weight);
     return r, counter;
   }
-  // Regular case
   ghost var SS_universe := (set u | u in U.Model() :: (set s | s in S.Model() && u in s));
   var SS:SetSetSet<T>; SS, counter := NewWithUniverse_SetSetSet(SS_universe, counter);
   hitting_set_incidence_universe_bounds(U, S, SS);

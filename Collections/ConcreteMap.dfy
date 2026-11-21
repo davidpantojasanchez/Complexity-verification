@@ -1,6 +1,5 @@
 include "Map.dfy"
 include "ConcreteSet.dfy"
-include "CollectionUpdates.dfy"
 
 
 class ConcreteMap<K(==), V(==)> extends Map<K, V> {
@@ -35,7 +34,7 @@ class ConcreteMap<K(==), V(==)> extends Map<K, V> {
   {
     reveal Model();
     value := entries[key];
-    representation_member_map(Model(), context.keyWeight, context.valueWeight, key);
+    max_leaf_bits_member_map(Model(), context.keyWeight, context.valueWeight, key);
     counter_out := counter_in + Cost(TraversalWork(),
       context.keyWeight(key), context);
   }
@@ -97,7 +96,7 @@ class ConcreteMap<K(==), V(==)> extends Map<K, V> {
     reveal Model();
     reveal Valid();
     key :| key in entries.Keys;
-    representation_member_map(Model(), context.keyWeight, context.valueWeight, key);
+    max_leaf_bits_member_map(Model(), context.keyWeight, context.valueWeight, key);
     counter_out := counter_in + Cost(1, 0, context);
   }
 
@@ -764,6 +763,7 @@ class ConcreteMap_MapSet_T<K(==), V(==), R(==)> extends Map_MapSet_T<K, V, R> {
     result := new ConcreteMap_MapSet_T(entries, entries);
     reveal result.UCardinalityKeys(), result.UCardinalityKeysKeys();
     assert result.UCardinalityKeys() == MaxCardinality_map(entries.Keys);
+    assert result.UCardinalityKeysKeys() == MaxSetKeyCardinality_map_set_t(entries.Keys);
     counter_out := counter_in + Cost(TraversalWork(), 0, context);
   }
 
@@ -780,4 +780,45 @@ method New_Map_MapSet_T<K(==), V(==), R(==)>(ghost counter_in:nat)
   result := new ConcreteMap_MapSet_T(map[], map[]);
   reveal result.UCardinalityKeys(), result.UCardinalityKeysKeys();
   counter_out := counter_in + CostNew_MapFamily();
+}
+
+
+lemma insert_universe_measures_map_map_t<K, V, R>(
+    before:Map_Map_T<K, V, R>, result:Map_Map_T<K, V, R>, key:Map<K, V>, value:R)
+  requires result.Universe() == before.Universe()[key.Model() := value]
+  ensures result.UCardinalityKeys() ==
+    (if key.Cardinality() <= before.UCardinalityKeys() then before.UCardinalityKeys() else key.Cardinality())
+{
+  reveal before.UCardinalityKeys(), result.UCardinalityKeys();
+  assert result.Universe().Keys == before.Universe().Keys + {key.Model()};
+  max_by_insert(before.Universe().Keys, key.Model(), item => |item|);
+}
+
+lemma insert_universe_measures_map_set_t<K, V>(
+    before:Map_Set_T<K, V>, result:Map_Set_T<K, V>, key:Set<K>, value:V)
+  requires result.Universe() == before.Universe()[key.Model() := value]
+  ensures result.UCardinalityKeys() ==
+    (if key.Cardinality() <= before.UCardinalityKeys() then before.UCardinalityKeys() else key.Cardinality())
+{
+  reveal before.UCardinalityKeys(), result.UCardinalityKeys(), key.Model();
+  assert result.Universe().Keys == before.Universe().Keys + {key.Model()};
+  max_by_insert(before.Universe().Keys, key.Model(), item => |item|);
+}
+
+lemma insert_universe_measures_map_map_set_t<K, V, R>(
+    before:Map_MapSet_T<K, V, R>, result:Map_MapSet_T<K, V, R>,
+    key:Map_Set_T<K, V>, value:R)
+  requires result.Universe() == before.Universe()[key.Model() := value]
+  ensures result.UCardinalityKeys() ==
+    (if key.Cardinality() <= before.UCardinalityKeys()
+      then before.UCardinalityKeys() else key.Cardinality())
+  ensures result.UCardinalityKeysKeys() ==
+    (if key.CardinalityKeys() <= before.UCardinalityKeysKeys()
+      then before.UCardinalityKeysKeys() else key.CardinalityKeys())
+{
+  reveal before.UCardinalityKeys(), result.UCardinalityKeys();
+  reveal before.UCardinalityKeysKeys(), result.UCardinalityKeysKeys(), key.Model();
+  assert result.Universe().Keys == before.Universe().Keys + {key.Model()};
+  max_by_insert(before.Universe().Keys, key.Model(), item => |item|);
+  max_by_insert(before.Universe().Keys, key.Model(), KeyCardinality_map_set_t);
 }

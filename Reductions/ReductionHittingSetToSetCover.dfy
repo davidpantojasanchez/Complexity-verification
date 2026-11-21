@@ -2,7 +2,16 @@ include "../Problems/HittingSet.dfy"
 include "../Problems/SetCover.dfy"
 
 /*
-Reduction Hitting Set -> Set Cover
+Reduction Hitting Set -> Set Cover.
+
+Together with TransformationHittingSetToSetCover.dfy and PolynomialSetCover.dfy,
+demonstrates the NP-hardness of Set Cover.
+
+HittingSetToSetCover is the transformation function, which is implemented via a
+method instrumented with a counter in TransformationHittingSetToSetCover.dfy.
+
+hitting_set_to_set_cover_correct is the lemma that demonstrates the mathematical
+correctness of the reduction.
 */
 
 ghost function HittingSetToSetCover<T>(instance:HittingSetModel<T>) : (r:SetCoverModel<set<T>>)
@@ -19,7 +28,6 @@ ghost function HittingSetToSetCover<T>(instance:HittingSetModel<T>) : (r:SetCove
     SetSystemModel(S, (set u | u in U :: (set s | s in S && u in s)), instance.k)
 }
 
-// The incidence construction preserves solutions in both directions.
 lemma hitting_set_to_set_cover_correct<T(!new)>(instance:HittingSetModel<T>)
   requires HittingSetValidInstance(instance)
   ensures HittingSet(instance) <==> SetCover(HittingSetToSetCover(instance))

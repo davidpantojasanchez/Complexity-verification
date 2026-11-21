@@ -7,12 +7,15 @@ include "../Foundations/ExactCollectionSizes.dfy"
 include "../Foundations/CollectionLaws.dfy"
 include "../Foundations/LoopCosts.dfy"
 include "../Arithmetic/CostedArithmetic.dfy"
-// Complexity models and polynomial bounds for SetCover verification,
-// incoming transformation, certificate size and output representation.
-// These proofs depend on problem models and collection interfaces, not algorithms.
 
+/*
+Formally demonstrates that the function bounds estabilished in the verifications and 
+transformations (verification time, transformation time, short certificate size, and
+transformation output size) are polynomial, using the generic and reusable IsPolynomial
+and HasPolynomialBound predicates.
+*/
 
-// Principal polynomial-time, certificate-size and transformation results
+// Main results
 
 lemma budget_verify_set_cover_is_polynomial()
   ensures HasPolynomialBound((n:nat) => true, (n:nat) => n, BudgetVerifySetCover, VerifySetCoverBudgetCoefficient, 15)
@@ -42,11 +45,11 @@ lemma hitting_set_to_set_cover_output_size_is_polynomial()
   polynomial_witness((n:nat) => true, (n:nat) => n, BudgetHittingSetToSetCoverOutputSize, HittingSetToSetCoverOutputSizeCoefficient, 12);
 }
 
+// Other results and auxiliary lemmas
 
-// Auxiliary lemmas
+// Bounds in canonical sizes
 
-// This corollary is included for completeness and is not needed by the complexity analyses.
-// It expresses the verifier budget in terms of the instance size for a short certificate.
+// With a short certificate, the verifier budget is bounded in the instance size alone.
 lemma budget_verify_set_cover_short_input_bound<T>(instance:SetSystemInstance<T>, certificate:SetSet<T>, weight:T -> nat)
   requires certificate.Size(weight) <= BudgetSetCoverCertificateSize(instance.Size(weight))
   ensures var instanceSize := instance.Size(weight);
@@ -107,6 +110,8 @@ lemma hitting_set_output_input_bound<T>(instance:SetSystemInstance<T>, r:SetCove
   polynomial_size_substitution(input, n, output, 17, 3, 10, 4);
 }
 
+
+// Internal phase and representation bounds
 
 lemma set_cover_input_size_bound_polynomial<T>(instance:SetSystemInstance<T>, certificate:SetSet<T>, weight:T -> nat)
   ensures var input := SetCoverInputSize(instance, certificate, weight);
@@ -258,23 +263,21 @@ lemma hitting_set_incidence_universe_bounds<T>(U:Set<T>, S:SetSet<T>, SS:SetSetS
   nonnegative_product_monotonic(SS.UCardinality1(), 1+SS.UCardinality2(), S.UCardinality(), 1+S.UCardinality1());
 }
 
-// Functions and predicates
+// Public budgets in canonical sizes
 
-ghost function BudgetVerifySetCover(n:nat):(bound:nat)
-  ensures bound <= VerifySetCoverBudgetCoefficient*NatPower(n+1, 15)
+ghost function BudgetVerifySetCover(n:nat):nat
 { VerifySetCoverBudgetCoefficient*NatPower(n+1, 15) }
 
-ghost function BudgetSetCoverCertificateSize(n:nat):(bound:nat)
-  ensures bound <= SetCoverCertificateSizeCoefficient*NatPower(n+1, 1)
+ghost function BudgetSetCoverCertificateSize(n:nat):nat
 { n }
 
-ghost function BudgetTransformHittingSetToSetCover(n:nat):(bound:nat)
-  ensures bound <= HittingSetToSetCoverBudgetCoefficient*NatPower(n+1, 42)
+ghost function BudgetTransformHittingSetToSetCover(n:nat):nat
 { HittingSetToSetCoverBudgetCoefficient*NatPower(n+1, 42) }
 
-ghost function BudgetHittingSetToSetCoverOutputSize(n:nat):(bound:nat)
-  ensures bound <= HittingSetToSetCoverOutputSizeCoefficient*NatPower(n+1, 12)
+ghost function BudgetHittingSetToSetCoverOutputSize(n:nat):nat
 { HittingSetToSetCoverOutputSizeCoefficient*NatPower(n+1, 12) }
+
+// Phase budgets and supporting measures
 
 ghost function BudgetVerifySetCoverPhase(n:nat):nat
 { BudgetCheckSetCoverCertificateAdmissible(n)+BudgetVerifySetCoverCore(n) }
