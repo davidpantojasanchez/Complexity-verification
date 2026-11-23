@@ -32,7 +32,7 @@ ghost method SetCoverHasShortCertificate<T>(instance:SetSystemInstance<T>) retur
     certificate.Size(weight) <= BudgetSetCoverCertificateSize(instance.Size(weight))
 {
   var certificateModel :| certificateModel <= instance.sets.Model() && SetCoverCertificate(instance.Model(), certificateModel);
-  certificate := new ConcreteSetSet<T>(certificateModel, certificateModel);
+  certificate := new ConcreteSetSet<T>(certificateModel);
   forall weight:T -> nat
     ensures certificate.Size(weight) <= BudgetSetCoverCertificateSize(instance.Size(weight))
   {
@@ -90,14 +90,11 @@ method CheckSetCoverCertificateAdmissible<T>(U:Set<T>, S:SetSet<T>, certificate:
   count, counter := certificate.Count(counter_in, context);
   limit, counter := S.Count(counter, context);
   width, counter := U.Count(counter, context);
-  assert count <= n && limit <= n && width <= n;
-  assert counter <= counter_in + 3*primitiveBudget;
   var fits:bool;
   nat_bits_linear_bound(count);
   nat_bits_linear_bound(limit);
   nat_bits_linear_bound(width);
   fits, counter := LessEqualNat(count, limit, counter);
-  assert counter <= counter_in + 4*primitiveBudget;
   if (!fits) {
     admissible := false;
     return;
@@ -108,7 +105,6 @@ method CheckSetCoverCertificateAdmissible<T>(U:Set<T>, S:SetSet<T>, certificate:
   admissible := true;
   ghost var base := counter_in + 5*primitiveBudget;
   ghost var step := 5*primitiveBudget;
-  assert counter <= base;
   linear_loop_budget_zero(base, step);
   while (!empty && admissible)
     // Progress
@@ -135,12 +131,9 @@ method CheckSetCoverCertificateAdmissible<T>(U:Set<T>, S:SetSet<T>, certificate:
     admissible, counter := LessEqualNat(memberCount, width, counter);
     remaining, counter := remaining.Remove(member, counter, context);
     empty, counter := remaining.IsEmpty(counter, context);
-    assert counter <= before + step;
     assert certificate.Cardinality()-remaining.Cardinality() == processed+1;
-    assert counter <= LinearLoopBudget(base,step,processed)+step;
   }
   linear_loop_budget_bound(base, step, certificate.Cardinality() - remaining.Cardinality(), n);
-  assert counter <= counter_in + BudgetCheckSetCoverCertificateAdmissible(n);
   if (admissible) {
     certificate.u_cardinality1_bound(U.Cardinality());
   }
@@ -168,19 +161,16 @@ method VerifySetCoverCore<T>(instance:SetSystemInstance<T>, certificate:SetSet<T
   var U, S, k := instance.universe, instance.sets, instance.k;
   ghost var context := BitSetCost(weight, n);
   ghost var primitiveBudget := BudgetPrimitiveStep(n);
-  counter := counter_in;
   var certificateCardinality:nat;
-  certificateCardinality, counter := certificate.Count(counter, context);
+  certificateCardinality, counter := certificate.Count(counter_in, context);
   var fits:bool;
   nat_bits_linear_bound(certificateCardinality);
   fits, counter := LessEqualNat(certificateCardinality, k, counter);
-  assert counter <= counter_in + 2*primitiveBudget;
   if (!fits) {
     return false, counter;
   }
   var isSubset:bool;
   isSubset, counter := IsSubset(certificate, S, counter, weight, n);
-  assert counter <= counter_in + 2*primitiveBudget + BudgetIsSubset(n);
   if (!isSubset) {
     return false, counter;
   }
@@ -216,8 +206,6 @@ method VerifySetCoverCore<T>(instance:SetSystemInstance<T>, certificate:SetSet<T
   }
   assert accepted ==> U.Model() - remainingUniverse.Model() == U.Model();
   linear_loop_budget_bound(loopBase, BudgetCheckUniverseElement(n), U.Cardinality() - remainingUniverse.Cardinality(), n);
-  assert counter <= loopBase + n*BudgetCheckUniverseElement(n);
-  assert counter <= counter_in + BudgetVerifySetCoverCore(n);
 }
 
 
@@ -234,12 +222,11 @@ method IsSubset<T>(S1:SetSet<T>, S2:SetSet<T>, ghost counter_in:nat, ghost weigh
 {
   ghost var context := BitSetCost(weight, n);
   ghost var primitiveBudget := BudgetPrimitiveStep(n);
-  counter := counter_in;
   b := true;
   var S1':SetSet<T>;
   S1' := S1;
   var S1'_empty:bool;
-  S1'_empty, counter := S1'.IsEmpty(counter, context);
+  S1'_empty, counter := S1'.IsEmpty(counter_in, context);
   
   ghost var loopBase := counter_in + primitiveBudget;
   linear_loop_budget_zero(loopBase, BudgetIsSubsetStep(n));
@@ -288,9 +275,8 @@ method IsSubsetStep<T>(S1:SetSet<T>, S2:SetSet<T>, S1':SetSet<T>,
 {
   ghost var context := BitSetCost(weight, n);
   S1'.universe_within_bound(S1, context);
-  counter := counter_in;
   var s:Set<T>;
-  s, counter := S1'.Pick(counter, context);
+  s, counter := S1'.Pick(counter_in, context);
 
   var s_in_S2:bool;
   s_in_S2, counter := S2.Contains(s, counter, context);
@@ -331,9 +317,8 @@ method CheckUniverseElement<T>(U:Set<T>, S:SetSet<T>, certificate:SetSet<T>, rem
   ghost var context := BitSetCost(weight, n);
   ghost var primitiveBudget := BudgetPrimitiveStep(n);
   remainingUniverse.universe_within_bound(U, context);
-  counter := counter_in;
   var u:T;
-  u, counter := remainingUniverse.Pick(counter, context);
+  u, counter := remainingUniverse.Pick(counter_in, context);
   remainingUniverseOut, counter := remainingUniverse.Remove(u, counter, context);
 
   var remainingCertificate:SetSet<T>;
@@ -375,9 +360,6 @@ method CheckUniverseElement<T>(U:Set<T>, S:SetSet<T>, certificate:SetSet<T>, rem
   remainingUniverseOutEmpty, counter := remainingUniverseOut.IsEmpty(counter, context);
 
   assert U.Model() - remainingUniverseOut.Model() == U.Model() - remainingUniverse.Model() + {u};
-  assert counter <= counter_in + 3*primitiveBudget +
-                       n*BudgetCheckCoverSet(n) +
-                       primitiveBudget;
 }
 
 
@@ -410,9 +392,8 @@ method CheckCoverSet<T>(U:Set<T>, S:SetSet<T>, certificate:SetSet<T>, remainingC
 {
   ghost var context := BitSetCost(weight, n);
   remainingCertificate.universe_within_bound(certificate, context);
-  counter := counter_in;
   var i:Set<T>;
-  i, counter := remainingCertificate.Pick(counter, context);
+  i, counter := remainingCertificate.Pick(counter_in, context);
   elementCovered, counter := i.Contains(u, counter, context);
   remainingCertificateOut, counter := remainingCertificate.Remove(i, counter, context);
   remainingCertificateOutEmpty, counter := remainingCertificateOut.IsEmpty(counter, context);

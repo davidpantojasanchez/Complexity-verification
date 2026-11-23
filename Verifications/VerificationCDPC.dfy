@@ -80,20 +80,17 @@ method VerifyCDPC<Q(!new)>(
   cdpc_admissibility_counter_bound(population, questionCount, n, countedNodes, beforeScan, beforeCount, afterCount, counter);
   assert {:split_here} true;
   if !fits {
-    assert counter <= BudgetVerifyCDPCPhase(n);
     cdpc_over_limit_not_certificate(instance.Model(), interview.Model());
     return false, counter;
   }
   accepted, counter := CheckInterviewFits(questions, questions, interview, n, weight, counter);
   nonnegative_product_monotonic(interview.NodeCount(), 6*primitiveBudget, 2*n*n+1, 6*primitiveBudget);
   if !accepted {
-    assert counter <= BudgetVerifyCDPCPhase(n);
     return false, counter;
   }
   accepted, counter := VerifyCDPCCore(fitness, fitness, fitness, multiplicity, privateQuestions,
     thresholds, interview, maximum, n, weight, counter);
   budget_cdpc_tree_bound(interview.NodeCount(), 2*n*n+1, n);
-  assert counter <= BudgetVerifyCDPCPhase(n);
 }
 
 

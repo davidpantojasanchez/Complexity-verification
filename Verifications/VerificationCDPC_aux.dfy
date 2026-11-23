@@ -228,10 +228,9 @@ method {:isolate_assertions} FilterCandidateMap<Q(!new)>(
     BudgetCDPCFilter(n)
 {
   ghost var context := BitNestedMapCost(weight, BoolBits, BoolBits, n);
-  counter := counter_in;
   var remaining:Map_Map_T<Q, bool, bool>;
   // A filtered input need not be initialized; Copy narrows Universe() to Model().
-  remaining, counter := candidates.Copy(counter, context);
+  remaining, counter := candidates.Copy(counter_in, context);
   // Keep the original map values; only incompatible candidate keys are removed.
   filtered, counter := candidates.Copy(counter, context);
   var empty:bool;
@@ -309,9 +308,8 @@ method {:isolate_assertions} FilterCandidateMapLoop<Q(!new)>(
   filtered_in.universe_within_bound(candidates, context);
   remaining := remaining_in;
   filtered := filtered_in;
-  counter := counter_in;
   var candidate:Map<Q, bool>;
-  candidate, counter := remaining.PickKey(counter, context);
+  candidate, counter := remaining.PickKey(counter_in, context);
   remaining, counter := remaining.Remove(candidate, counter, context);
 
   var keep:bool;
@@ -339,7 +337,7 @@ method {:isolate_assertions} FilterCandidateMapLoop<Q(!new)>(
 }
 
 // One accumulator covers map operations and length-sensitive additions.
-method ComputeMultiplicitySum<Q(!new)>(
+method {:isolate_assertions} ComputeMultiplicitySum<Q(!new)>(
     candidates:Map_Map_T<Q, bool, bool>,
     multiplicity:Map_Map_T<Q, bool, nat>,
     ghost maximum:nat, ghost n:nat, ghost weight:Q -> nat,
@@ -364,14 +362,13 @@ method ComputeMultiplicitySum<Q(!new)>(
   ensures counter_in < counter
   ensures counter <= counter_in + BudgetCDPCSum(n)
 {
-  counter := counter_in;
   ghost var context := BitNestedMapCost(weight, BoolBits, BoolBits, n);
   ghost var multiplicityContext := BitNestedMapCost(weight, BoolBits, NatBits, n);
   ghost var primitiveBudget := BudgetPrimitiveStep(n);
   nat_bits_linear_bound(candidates.Cardinality());
   var remaining:Map_Map_T<Q, bool, bool>;
   // A recursive candidate map may have a wider universe than its current model.
-  remaining, counter := candidates.Copy(counter, context);
+  remaining, counter := candidates.Copy(counter_in, context);
   var empty:bool;
   empty, counter := remaining.IsEmpty(counter, context);
   sum := 0;
@@ -423,16 +420,12 @@ method ComputeMultiplicitySum<Q(!new)>(
     candidate, counter := remaining.PickKey(counter, context);
     var candidateMultiplicity:nat;
     candidateMultiplicity, counter := multiplicity.Get(candidate, counter, multiplicityContext);
-    assert counter <= iterationCounter + 2*primitiveBudget;
     assert candidateMultiplicity <= maximum;
     nat_bits_monotonic(candidateMultiplicity, maximum);
     assert CostAddNat(sum, candidateMultiplicity) <= primitiveBudget;
     sum, counter := AddNat(sum, candidateMultiplicity, counter);
-    assert counter <= iterationCounter + 3*primitiveBudget;
     remaining, counter := remaining.Remove(candidate, counter, context);
-    assert counter <= iterationCounter + 4*primitiveBudget;
     empty, counter := remaining.IsEmpty(counter, context);
-    assert counter <= iterationCounter + 5*primitiveBudget;
 
     assert candidates.Cardinality() - remaining.Cardinality() == processed + 1;
     cdpc_sum_step_bound(sum, previousSum, processed, candidates.Cardinality(), maximum);
@@ -484,14 +477,13 @@ method {:isolate_assertions} ComputeFitSum<Q(!new)>(
   ensures counter_in < counter
   ensures counter <= counter_in + BudgetCDPCSum(n)
 {
-  counter := counter_in;
   ghost var context := BitNestedMapCost(weight, BoolBits, BoolBits, n);
   ghost var multiplicityContext := BitNestedMapCost(weight, BoolBits, NatBits, n);
   ghost var primitiveBudget := BudgetPrimitiveStep(n);
   nat_bits_linear_bound(candidates.Cardinality());
   var remaining:Map_Map_T<Q, bool, bool>;
   // A recursive candidate map may have a wider universe than its current model.
-  remaining, counter := candidates.Copy(counter, context);
+  remaining, counter := candidates.Copy(counter_in, context);
   var empty:bool;
   empty, counter := remaining.IsEmpty(counter, context);
   sum := 0;
@@ -548,17 +540,13 @@ method {:isolate_assertions} ComputeFitSum<Q(!new)>(
     if isFit {
       var candidateMultiplicity:nat;
       candidateMultiplicity, counter := multiplicity.Get(candidate, counter, multiplicityContext);
-      assert counter <= iterationCounter+3*primitiveBudget;
       assert candidateMultiplicity <= maximum;
       nat_bits_monotonic(candidateMultiplicity, maximum);
       assert CostAddNat(sum, candidateMultiplicity) <= primitiveBudget;
       sum, counter := AddNat(sum, candidateMultiplicity, counter);
     }
-    assert counter <= iterationCounter+4*primitiveBudget;
     remaining, counter := remaining.Remove(candidate, counter, context);
-    assert counter <= iterationCounter+5*primitiveBudget;
     empty, counter := remaining.IsEmpty(counter, context);
-    assert counter <= iterationCounter+6*primitiveBudget;
 
     assert candidates.Cardinality() - remaining.Cardinality() == processed + 1;
     cdpc_sum_step_bound(sum, previousSum, processed, candidates.Cardinality(), maximum);
@@ -614,7 +602,6 @@ method {:isolate_assertions} ComputePrivateSum<Q(!new)>(
   ensures counter_in < counter
   ensures counter <= counter_in + BudgetCDPCSum(n)
 {
-  counter := counter_in;
   ghost var context := BitNestedMapCost(weight, BoolBits, BoolBits, n);
   ghost var multiplicityContext := BitNestedMapCost(weight, BoolBits, NatBits, n);
   ghost var keyContext := NestedMapKeyContext(context);
@@ -622,7 +609,7 @@ method {:isolate_assertions} ComputePrivateSum<Q(!new)>(
   nat_bits_linear_bound(candidates.Cardinality());
   var remaining:Map_Map_T<Q, bool, bool>;
   // A recursive candidate map may have a wider universe than its current model.
-  remaining, counter := candidates.Copy(counter, context);
+  remaining, counter := candidates.Copy(counter_in, context);
   var empty:bool;
   empty, counter := remaining.IsEmpty(counter, context);
   sum := 0;
@@ -681,17 +668,13 @@ method {:isolate_assertions} ComputePrivateSum<Q(!new)>(
     if selected {
       var candidateMultiplicity:nat;
       candidateMultiplicity, counter := multiplicity.Get(candidate, counter, multiplicityContext);
-      assert counter <= iterationCounter+4*primitiveBudget;
       assert candidateMultiplicity <= maximum;
       nat_bits_monotonic(candidateMultiplicity, maximum);
       assert CostAddNat(sum, candidateMultiplicity) <= primitiveBudget;
       sum, counter := AddNat(sum, candidateMultiplicity, counter);
     }
-    assert counter <= iterationCounter+5*primitiveBudget;
     remaining, counter := remaining.Remove(candidate, counter, context);
-    assert counter <= iterationCounter+6*primitiveBudget;
     empty, counter := remaining.IsEmpty(counter, context);
-    assert counter <= iterationCounter+7*primitiveBudget;
 
     assert candidates.Cardinality() - remaining.Cardinality() == processed + 1;
     cdpc_sum_step_bound(sum, previousSum, processed, candidates.Cardinality(), maximum);

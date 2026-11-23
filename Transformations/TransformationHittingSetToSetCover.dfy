@@ -57,15 +57,14 @@ method {:isolate_assertions} TransformHittingSetToSetCover<T(!new)>(instance:Set
     subset_cardinality_bound_setset(S.Universe(), U.Model());
     S.u_cardinality1_bound(|U.Model()|);
   }
-  counter := 0;
-  var empty_set:Set<T>; empty_set, counter := New_Set(counter);
+  var empty_set:Set<T>; empty_set, counter := New_Set();
   assert counter <= primitiveBudget;
   var S_contains_empty:bool; S_contains_empty, counter := S.Contains(empty_set, counter, context);
   assert counter <= 2*primitiveBudget;
   // An empty source member makes the Hitting Set instance negative.
   if (S_contains_empty) {
     ghost var SS_universe := (set s | s in S.Model() :: {s});
-    var SS:SetSetSet<T>; SS, counter := NewWithUniverse_SetSetSet(SS_universe, counter);
+    var SS:SetSetSet<T>; SS, counter := New_SetSetSet(counter, universe := SS_universe);
     hitting_set_singleton_universe_bounds(S, SS);
     assert |SS_universe| == S.Cardinality() by {
       var singleton := (s:set<T>) => {s};
@@ -111,7 +110,7 @@ method {:isolate_assertions} TransformHittingSetToSetCover<T(!new)>(instance:Set
     return r, counter;
   }
   ghost var SS_universe := (set u | u in U.Model() :: (set s | s in S.Model() && u in s));
-  var SS:SetSetSet<T>; SS, counter := NewWithUniverse_SetSetSet(SS_universe, counter);
+  var SS:SetSetSet<T>; SS, counter := New_SetSetSet(counter, universe := SS_universe);
   hitting_set_incidence_universe_bounds(U, S, SS);
   ghost var target := HittingSetToSetCover(instance.Model());
   assert SS_universe == target.sets by {
@@ -200,12 +199,11 @@ method BuildIncidenceSet<T>(U:Set<T>, S:SetSet<T>, U':Set<T>, SS:SetSetSet<T>,
   ghost var size := HittingSetConstructionSizeBound(n);
   ghost var context := BitSetCost(weight, size);
   ghost var primitiveBudget := BudgetPrimitiveStep(size);
-  counter := counter_in;
   U'.universe_within_bound(U, context);
-  var u:T; u, counter := U'.Pick(counter, context);
+  var u:T; u, counter := U'.Pick(counter_in, context);
   U'', counter := U'.Remove(u, counter, context);
 
-  var sets_in_S_that_contain_u:SetSet<T>; sets_in_S_that_contain_u, counter := NewWithUniverse_SetSet(S.Model(), counter);
+  var sets_in_S_that_contain_u:SetSet<T>; sets_in_S_that_contain_u, counter := New_SetSet(counter, universe := S.Model());
   reveal sets_in_S_that_contain_u.UCardinality1();
   var S':SetSet<T>; S' := S;
   var S'_empty; S'_empty, counter := S'.IsEmpty(counter, context);
@@ -279,10 +277,9 @@ method AddIncidentSourceSet<T>(U:Set<T>, S:SetSet<T>, S':SetSet<T>, u:T, sets_in
   ghost var context := BitSetCost(weight, size);
   S'.universe_within_bound(S, context);
   sets_in_S_that_contain_u.universe_within_bound(S, context);
-  counter := counter_in;
   sets_in_S_that_contain_u' := sets_in_S_that_contain_u;
 
-  var s:Set<T>; s, counter := S'.Pick(counter, context);
+  var s:Set<T>; s, counter := S'.Pick(counter_in, context);
   S'', counter := S'.Remove(s, counter, context);
 
   var s_contains_u:bool;
@@ -328,10 +325,9 @@ method AddSingletonSourceSet<T>(U:Set<T>, S:SetSet<T>, S':SetSet<T>, SS:SetSetSe
 {
   ghost var context := BitSetCost(weight, size);
   S'.universe_within_bound(S, context);
-  counter := counter_in;
-  var s:Set<T>; s, counter := S'.Pick(counter, context);
+  var s:Set<T>; s, counter := S'.Pick(counter_in, context);
   S'', counter := S'.Remove(s, counter, context);
-  var s_set:SetSet<T>; s_set, counter := NewWithUniverse_SetSet(S.Model(), counter);
+  var s_set:SetSet<T>; s_set, counter := New_SetSet(counter, universe := S.Model());
   reveal s_set.UCardinality1();
   s_set, counter := s_set.Add(s, counter, context);
   s_set.universe_within_bound(S, context);

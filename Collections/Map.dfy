@@ -20,6 +20,11 @@ trait MapFamily<K, V> {
   ghost function VolumeBound():nat
   ghost function UVolumeBound():nat
 
+  ghost function EntryWidth(bits:nat):(width:nat)
+    requires 1 <= bits
+    ensures 1 <= width
+  { MapEntryWidth(bits) }
+
   ghost function Keys():set<K> { Model().Keys }
   ghost function Values():set<V> { Model().Values }
 
@@ -38,6 +43,13 @@ trait MapFamily<K, V> {
     requires UniverseWithin(middle)
     requires middle.UniverseWithin(reference)
     ensures UniverseWithin(reference)
+  {}
+
+  // Bounding lemmas
+
+  lemma entry_width_monotonic(bits:nat, bound:nat)
+    requires 1 <= bits <= bound
+    ensures EntryWidth(bits) <= EntryWidth(bound)
   {}
 }
 
@@ -70,16 +82,17 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
   }
 
   ghost function SizeBound(keyWeight:T0 -> nat, valueWeight:T1 -> nat):(size:nat)
-    ensures size == RepresentationSizeBound(VolumeBound(), LeafBits(keyWeight, valueWeight))
+    ensures size == RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(keyWeight, valueWeight)))
     ensures VolumeBound() <= size && LeafBits(keyWeight, valueWeight) <= size
     ensures Cardinality() <= size
     ensures 1 <= size
     ensures Valid() ==> size <= USizeBound(keyWeight, valueWeight)
   {
-    var size := RepresentationSizeBound(VolumeBound(), LeafBits(keyWeight, valueWeight));
+    var size := RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(keyWeight, valueWeight)));
     assert Valid() ==> size <= USizeBound(keyWeight, valueWeight) by {
       if Valid() {
-        representation_size_bound_monotonic(VolumeBound(), LeafBits(keyWeight, valueWeight), UVolumeBound(), ULeafBits(keyWeight, valueWeight));
+        representation_size_bound_monotonic(VolumeBound(), EntryWidth(LeafBits(keyWeight, valueWeight)),
+          UVolumeBound(), EntryWidth(ULeafBits(keyWeight, valueWeight)));
       }
     }
     assert size == RepresentationSizeBound_map(Model(), keyWeight, valueWeight);
@@ -87,12 +100,12 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
   }
 
   ghost function USizeBound(keyWeight:T0 -> nat, valueWeight:T1 -> nat):(size:nat)
-    ensures size == RepresentationSizeBound(UVolumeBound(), ULeafBits(keyWeight, valueWeight))
+    ensures size == RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, valueWeight)))
     ensures UVolumeBound() <= size && ULeafBits(keyWeight, valueWeight) <= size
     ensures UCardinality() <= size
     ensures 1 <= size
   {
-    var size := RepresentationSizeBound(UVolumeBound(), ULeafBits(keyWeight, valueWeight));
+    var size := RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, valueWeight)));
     assert size == RepresentationSizeBound_map(Universe(), keyWeight, valueWeight);
     size
   }
@@ -108,12 +121,12 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
     ensures 1 <= bits
   { MaxLeafBits_map(Universe(), keyWeight, valueWeight) }
 
-  ghost function Cost(work:nat, operandSize:nat, context:MapContext<T0,T1>):(cost:nat)
+  ghost function Cost(work:nat, context:MapContext<T0,T1>, operandSize:nat := 0):(cost:nat)
     ensures
       (work <= context.bound+1 && SizeBound(context.keyWeight, context.valueWeight) <= context.bound && operandSize <= context.bound)
       ==> (cost <= BudgetPrimitiveStep(context.bound))
   {
-    var size := SizeBound(context.keyWeight, context.valueWeight);
+    var size := Size(context.keyWeight, context.valueWeight);
     collection_step_bound(work, size, operandSize, context.bound);
     CostRepresentation(work, size, operandSize)
   }
@@ -123,8 +136,8 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
     requires key in Model().Keys
     ensures value == Model()[key]
     ensures context.valueWeight(value) <= SizeBound(context.keyWeight, context.valueWeight)
-    ensures counter_out == counter_in + Cost(TraversalWork(),
-      context.keyWeight(key), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context,
+      context.keyWeight(key))
 
 
   method Insert(key:T0, value:T1, ghost counter_in:nat, ghost context:MapContext<T0,T1>) returns (result:Map<T0, T1>, ghost counter_out:nat)
@@ -136,8 +149,8 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
     ensures result.Keys() == Keys() + {key}
     ensures result.ULeafBits(context.keyWeight, context.valueWeight) <= MaxLeafWeight(ULeafBits(context.keyWeight, context.valueWeight),
         MaxLeafWeight(context.keyWeight(key), context.valueWeight(value)))
-    ensures counter_out == counter_in + Cost(TraversalWork(),
-      context.keyWeight(key) + context.valueWeight(value), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context,
+      context.keyWeight(key) + context.valueWeight(value))
 
 
   method Remove(key:T0, ghost counter_in:nat, ghost context:MapContext<T0,T1>) returns (result:Map<T0, T1>, ghost counter_out:nat)
@@ -151,8 +164,8 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
     ensures result.Keys() == Keys() - {key}
     ensures result.SizeBound(context.keyWeight, context.valueWeight) <= SizeBound(context.keyWeight, context.valueWeight)
     ensures result.USizeBound(context.keyWeight, context.valueWeight) == USizeBound(context.keyWeight, context.valueWeight)
-    ensures counter_out == counter_in + Cost(TraversalWork(),
-      context.keyWeight(key), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context,
+      context.keyWeight(key))
 
 
   method PickKey(ghost counter_in:nat, ghost context:MapContext<T0,T1>) returns (key:T0, ghost counter_out:nat)
@@ -162,23 +175,23 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
     ensures key in Universe().Keys
     ensures context.keyWeight(key) <= SizeBound(context.keyWeight, context.valueWeight)
     ensures context.keyWeight(key) <= LeafBits(context.keyWeight, context.valueWeight)
-    ensures counter_out == counter_in + Cost(1, 0, context)
+    ensures counter_out == counter_in + Cost(1, context)
 
   method Count(ghost counter_in:nat, ghost context:MapContext<T0,T1>) returns (cardinality:nat, ghost counter_out:nat)
     requires Valid()
     ensures cardinality == Cardinality()
-    ensures counter_out == counter_in + Cost(1, 0, context)
+    ensures counter_out == counter_in + Cost(1, context)
 
   method ContainsKey(key:T0, ghost counter_in:nat, ghost context:MapContext<T0,T1>) returns (contains:bool, ghost counter_out:nat)
     requires Valid()
     ensures contains == (key in Model().Keys)
-    ensures counter_out == counter_in + Cost(TraversalWork(),
-      context.keyWeight(key), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context,
+      context.keyWeight(key))
 
   method IsEmpty(ghost counter_in:nat, ghost context:MapContext<T0,T1>) returns (empty:bool, ghost counter_out:nat)
     requires Valid()
     ensures empty == (Model() == map[])
-    ensures counter_out == counter_in + Cost(1, 0, context)
+    ensures counter_out == counter_in + Cost(1, context)
 
   method Copy(ghost counter_in:nat, ghost context:MapContext<T0,T1>) returns (result:Map<T0, T1>, ghost counter_out:nat)
     requires Valid()
@@ -187,9 +200,9 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
     ensures result.Universe() == Model()
     ensures result.SizeBound(context.keyWeight, context.valueWeight) == SizeBound(context.keyWeight, context.valueWeight) && result.USizeBound(context.keyWeight,
         context.valueWeight) == SizeBound(context.keyWeight, context.valueWeight)
-    ensures counter_out == counter_in + Cost(TraversalWork(), 0, context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context)
 
-  // Complexity bounds
+  // Bounding lemmas
 
   lemma u_leaf_bits_bound(bits:nat, keyWeight:T0 -> nat, valueWeight:T1 -> nat)
     requires 1 <= bits
@@ -201,9 +214,9 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
 
   lemma u_size_bound(volume:nat, bits:nat, keyWeight:T0 -> nat, valueWeight:T1 -> nat)
     requires UVolumeBound() <= volume && ULeafBits(keyWeight, valueWeight) <= bits && 1 <= bits
-    ensures USizeBound(keyWeight, valueWeight) <= RepresentationSizeBound(volume, bits)
+    ensures USizeBound(keyWeight, valueWeight) <= RepresentationSizeBound(volume, EntryWidth(bits))
   {
-    representation_size_bound_monotonic(UVolumeBound(), ULeafBits(keyWeight, valueWeight), volume, bits);
+    representation_size_bound_monotonic(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, valueWeight)), volume, EntryWidth(bits));
   }
 
   lemma universe_within_bound(U:Map<T0, T1>, context:MapContext<T0,T1>)
@@ -258,32 +271,35 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
     Size_map(Model(), key => Size_map(key, keyWeight, innerValueWeight), valueWeight)
   }
 
-  ghost function SizeBound(keyWeight:T0 -> nat, innerValueWeight:T1 -> nat, valueWeight:T2 -> nat):(size:nat)
-    ensures size == RepresentationSizeBound(VolumeBound(), LeafBits(keyWeight, innerValueWeight, valueWeight))
+  ghost function {:opaque} SizeBound(keyWeight:T0 -> nat, innerValueWeight:T1 -> nat, valueWeight:T2 -> nat):(size:nat)
+    ensures size == RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(keyWeight, innerValueWeight, valueWeight)))
+    ensures size == RepresentationSizeBound_map_map_t(Model(), keyWeight, innerValueWeight, valueWeight)
     ensures VolumeBound() <= size && LeafBits(keyWeight, innerValueWeight, valueWeight) <= size
     ensures Cardinality() <= size && CardinalityKeys() <= size
     ensures VolumeBoundKeys() <= size
     ensures 1 <= size
     ensures Valid() ==> size <= USizeBound(keyWeight, innerValueWeight, valueWeight)
   {
-    var size := RepresentationSizeBound(VolumeBound(), LeafBits(keyWeight, innerValueWeight, valueWeight));
+    var size := RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(keyWeight, innerValueWeight, valueWeight)));
     assert Valid() ==> size <= USizeBound(keyWeight, innerValueWeight, valueWeight) by {
       if Valid() {
-        representation_size_bound_monotonic(VolumeBound(), LeafBits(keyWeight, innerValueWeight, valueWeight), UVolumeBound(), ULeafBits(keyWeight, innerValueWeight, valueWeight));
+        representation_size_bound_monotonic(VolumeBound(), EntryWidth(LeafBits(keyWeight, innerValueWeight, valueWeight)),
+          UVolumeBound(), EntryWidth(ULeafBits(keyWeight, innerValueWeight, valueWeight)));
       }
     }
     assert size == RepresentationSizeBound_map_map_t(Model(), keyWeight, innerValueWeight, valueWeight);
     size
   }
 
-  ghost function USizeBound(keyWeight:T0 -> nat, innerValueWeight:T1 -> nat, valueWeight:T2 -> nat):(size:nat)
-    ensures size == RepresentationSizeBound(UVolumeBound(), ULeafBits(keyWeight, innerValueWeight, valueWeight))
+  ghost function {:opaque} USizeBound(keyWeight:T0 -> nat, innerValueWeight:T1 -> nat, valueWeight:T2 -> nat):(size:nat)
+    ensures size == RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, innerValueWeight, valueWeight)))
+    ensures size == RepresentationSizeBound_map_map_t(Universe(), keyWeight, innerValueWeight, valueWeight)
     ensures UVolumeBound() <= size && ULeafBits(keyWeight, innerValueWeight, valueWeight) <= size
     ensures UCardinality() <= size && UCardinalityKeys() <= size
     ensures UVolumeBoundKeys() <= size
     ensures 1 <= size
   {
-    var size := RepresentationSizeBound(UVolumeBound(), ULeafBits(keyWeight, innerValueWeight, valueWeight));
+    var size := RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, innerValueWeight, valueWeight)));
     reveal UCardinalityKeys();
     assert size == RepresentationSizeBound_map_map_t(Universe(), keyWeight, innerValueWeight, valueWeight);
     size
@@ -300,12 +316,12 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
     ensures 1 <= bits
   { MaxLeafBits_map_map_t(Universe(), keyWeight, innerValueWeight, valueWeight) }
 
-  ghost function Cost(work:nat, operandSize:nat, context:NestedMapContext<T0,T1,T2>):(cost:nat)
+  ghost function Cost(work:nat, context:NestedMapContext<T0,T1,T2>, operandSize:nat := 0):(cost:nat)
     ensures
       (work <= context.bound+1 && SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <= context.bound && operandSize <= context.bound)
       ==> (cost <= BudgetPrimitiveStep(context.bound))
   {
-    var size := SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight);
+    var size := Size(context.keyWeight, context.innerValueWeight, context.valueWeight);
     collection_step_bound(work, size, operandSize, context.bound);
     CostRepresentation(work, size, operandSize)
   }
@@ -315,8 +331,8 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
     requires key.Model() in Model().Keys
     ensures value == Model()[key.Model()]
     ensures context.valueWeight(value) <= SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight)
-    ensures counter_out == counter_in + Cost(TraversalWork(),
-      key.SizeBound(context.keyWeight, context.innerValueWeight), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context,
+      key.Size(context.keyWeight, context.innerValueWeight))
 
 
   method Insert(key:Map<T0, T1>, value:T2, ghost counter_in:nat, ghost context:NestedMapContext<T0,T1,T2>)
@@ -331,8 +347,8 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
     ensures result.ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
           MaxLeafWeight(ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight),
             MaxLeafWeight(key.LeafBits(context.keyWeight, context.innerValueWeight), context.valueWeight(value)))
-    ensures counter_out == counter_in + Cost(TraversalWork(),
-      key.SizeBound(context.keyWeight, context.innerValueWeight) + context.valueWeight(value), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context,
+      key.Size(context.keyWeight, context.innerValueWeight) + context.valueWeight(value))
 
 
   method Remove(key:Map<T0, T1>, ghost counter_in:nat, ghost context:NestedMapContext<T0,T1,T2>)
@@ -348,8 +364,8 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
     ensures result.Keys() == Keys() - {key.Model()}
     ensures result.SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <= SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight)
     ensures result.USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) == USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight)
-    ensures counter_out == counter_in + Cost(TraversalWork(),
-      key.SizeBound(context.keyWeight, context.innerValueWeight), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context,
+      key.Size(context.keyWeight, context.innerValueWeight))
 
 
   method PickKey(ghost counter_in:nat, ghost context:NestedMapContext<T0,T1,T2>) returns (key:Map<T0, T1>, ghost counter_out:nat)
@@ -363,23 +379,23 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
     ensures key.USizeBound(context.keyWeight, context.innerValueWeight) == key.SizeBound(context.keyWeight, context.innerValueWeight)
     ensures key.SizeBound(context.keyWeight, context.innerValueWeight) <= SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight)
     ensures key.ULeafBits(context.keyWeight, context.innerValueWeight) <= LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight)
-    ensures counter_out == counter_in + Cost(key.TraversalWork(), 0, context)
+    ensures counter_out == counter_in + Cost(key.TraversalWork(), context)
 
   method Count(ghost counter_in:nat, ghost context:NestedMapContext<T0,T1,T2>) returns (cardinality:nat, ghost counter_out:nat)
     requires Valid()
     ensures cardinality == Cardinality()
-    ensures counter_out == counter_in + Cost(1, 0, context)
+    ensures counter_out == counter_in + Cost(1, context)
 
   method ContainsKey(key:Map<T0, T1>, ghost counter_in:nat, ghost context:NestedMapContext<T0,T1,T2>) returns (contains:bool, ghost counter_out:nat)
     requires Valid()
     ensures contains == (key.Model() in Model().Keys)
-    ensures counter_out == counter_in + Cost(TraversalWork(),
-      key.SizeBound(context.keyWeight, context.innerValueWeight), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context,
+      key.Size(context.keyWeight, context.innerValueWeight))
 
   method IsEmpty(ghost counter_in:nat, ghost context:NestedMapContext<T0,T1,T2>) returns (empty:bool, ghost counter_out:nat)
     requires Valid()
     ensures empty == (Model() == map[])
-    ensures counter_out == counter_in + Cost(1, 0, context)
+    ensures counter_out == counter_in + Cost(1, context)
 
   method Copy(ghost counter_in:nat, ghost context:NestedMapContext<T0,T1,T2>) returns (result:Map_Map_T<T0, T1, T2>, ghost counter_out:nat)
     requires Valid()
@@ -391,9 +407,9 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
     ensures result.SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) == SizeBound(context.keyWeight, context.innerValueWeight,
         context.valueWeight) && result.USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) == SizeBound(context.keyWeight,
         context.innerValueWeight, context.valueWeight)
-    ensures counter_out == counter_in + Cost(TraversalWork(), 0, context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context)
 
-  // Complexity bounds
+  // Bounding lemmas
 
   lemma u_leaf_bits_bound(bits:nat, keyWeight:T0 -> nat, innerValueWeight:T1 -> nat, valueWeight:T2 -> nat)
     requires 1 <= bits
@@ -405,9 +421,9 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
 
   lemma u_size_bound(volume:nat, bits:nat, keyWeight:T0 -> nat, innerValueWeight:T1 -> nat, valueWeight:T2 -> nat)
     requires UVolumeBound() <= volume && ULeafBits(keyWeight, innerValueWeight, valueWeight) <= bits && 1 <= bits
-    ensures USizeBound(keyWeight, innerValueWeight, valueWeight) <= RepresentationSizeBound(volume, bits)
+    ensures USizeBound(keyWeight, innerValueWeight, valueWeight) <= RepresentationSizeBound(volume, EntryWidth(bits))
   {
-    representation_size_bound_monotonic(UVolumeBound(), ULeafBits(keyWeight, innerValueWeight, valueWeight), volume, bits);
+    representation_size_bound_monotonic(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, innerValueWeight, valueWeight)), volume, EntryWidth(bits));
   }
   
   lemma {:isolate_assertions} universe_within_bound(U:Map_Map_T<T0, T1, T2>, context:NestedMapContext<T0,T1,T2>)
@@ -484,32 +500,35 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
     Size_map(Model(), key => Size_set(key, keyWeight), valueWeight)
   }
 
-  ghost function SizeBound(keyWeight:K -> nat, valueWeight:V -> nat):(size:nat)
-    ensures size == RepresentationSizeBound(VolumeBound(), LeafBits(keyWeight, valueWeight))
+  ghost function {:opaque} SizeBound(keyWeight:K -> nat, valueWeight:V -> nat):(size:nat)
+    ensures size == RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(keyWeight, valueWeight)))
+    ensures size == RepresentationSizeBound_map_set_t(Model(), keyWeight, valueWeight)
     ensures VolumeBound() <= size && LeafBits(keyWeight, valueWeight) <= size
     ensures Cardinality() <= size && CardinalityKeys() <= size
     ensures VolumeBoundKeys() <= size
     ensures 1 <= size
     ensures Valid() ==> size <= USizeBound(keyWeight, valueWeight)
   {
-    var size := RepresentationSizeBound(VolumeBound(), LeafBits(keyWeight, valueWeight));
+    var size := RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(keyWeight, valueWeight)));
     assert Valid() ==> size <= USizeBound(keyWeight, valueWeight) by {
       if Valid() {
-        representation_size_bound_monotonic(VolumeBound(), LeafBits(keyWeight, valueWeight), UVolumeBound(), ULeafBits(keyWeight, valueWeight));
+        representation_size_bound_monotonic(VolumeBound(), EntryWidth(LeafBits(keyWeight, valueWeight)),
+          UVolumeBound(), EntryWidth(ULeafBits(keyWeight, valueWeight)));
       }
     }
     assert size == RepresentationSizeBound_map_set_t(Model(), keyWeight, valueWeight);
     size
   }
 
-  ghost function USizeBound(keyWeight:K -> nat, valueWeight:V -> nat):(size:nat)
-    ensures size == RepresentationSizeBound(UVolumeBound(), ULeafBits(keyWeight, valueWeight))
+  ghost function {:opaque} USizeBound(keyWeight:K -> nat, valueWeight:V -> nat):(size:nat)
+    ensures size == RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, valueWeight)))
+    ensures size == RepresentationSizeBound_map_set_t(Universe(), keyWeight, valueWeight)
     ensures UVolumeBound() <= size && ULeafBits(keyWeight, valueWeight) <= size
     ensures UCardinality() <= size && UCardinalityKeys() <= size
     ensures UVolumeBoundKeys() <= size
     ensures 1 <= size
   {
-    var size := RepresentationSizeBound(UVolumeBound(), ULeafBits(keyWeight, valueWeight));
+    var size := RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, valueWeight)));
     reveal UCardinalityKeys();
     assert size == RepresentationSizeBound_map_set_t(Universe(), keyWeight, valueWeight);
     size
@@ -526,12 +545,12 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
     ensures 1 <= bits
   { MaxLeafBits_map_set_t(Universe(), keyWeight, valueWeight) }
 
-  ghost function Cost(work:nat, operandSize:nat, context:MapContext<K,V>):(cost:nat)
+  ghost function Cost(work:nat, context:MapContext<K,V>, operandSize:nat := 0):(cost:nat)
     ensures
       (work <= context.bound+1 && SizeBound(context.keyWeight, context.valueWeight) <= context.bound && operandSize <= context.bound)
       ==> (cost <= BudgetPrimitiveStep(context.bound))
   {
-    var size := SizeBound(context.keyWeight, context.valueWeight);
+    var size := Size(context.keyWeight, context.valueWeight);
     collection_step_bound(work, size, operandSize, context.bound);
     CostRepresentation(work, size, operandSize)
   }
@@ -541,15 +560,15 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
     requires key.Model() in Model().Keys
     ensures value == Model()[key.Model()]
     ensures context.valueWeight(value) <= SizeBound(context.keyWeight, context.valueWeight)
-    ensures counter_out == counter_in + Cost(TraversalWork(),
-      key.SizeBound(context.keyWeight), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context,
+      key.Size(context.keyWeight))
 
 
   method ContainsKey(key:Set<K>, ghost counter_in:nat, ghost context:MapContext<K,V>) returns (contains:bool, ghost counter_out:nat)
     requires Valid()
     ensures contains == (key.Model() in Model().Keys)
-    ensures counter_out == counter_in + Cost(TraversalWork(),
-      key.SizeBound(context.keyWeight), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context,
+      key.Size(context.keyWeight))
 
   method Insert(key:Set<K>, value:V, ghost counter_in:nat, ghost context:MapContext<K,V>) returns (result:Map_Set_T<K, V>, ghost counter_out:nat)
     requires Valid()
@@ -560,8 +579,8 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
     ensures result.Universe() == Universe()[key.Model() := value]
     ensures result.ULeafBits(context.keyWeight, context.valueWeight) <= MaxLeafWeight(ULeafBits(context.keyWeight, context.valueWeight),
         MaxLeafWeight(key.LeafBits(context.keyWeight), context.valueWeight(value)))
-    ensures counter_out == counter_in + Cost(TraversalWork(),
-      key.SizeBound(context.keyWeight) + context.valueWeight(value), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context,
+      key.Size(context.keyWeight) + context.valueWeight(value))
 
 
   method Remove(key:Set<K>, ghost counter_in:nat, ghost context:MapContext<K,V>) returns (result:Map_Set_T<K, V>, ghost counter_out:nat)
@@ -576,8 +595,8 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
     ensures result.Keys() == Keys() - {key.Model()}
     ensures result.SizeBound(context.keyWeight, context.valueWeight) <= SizeBound(context.keyWeight, context.valueWeight)
     ensures result.USizeBound(context.keyWeight, context.valueWeight) == USizeBound(context.keyWeight, context.valueWeight)
-    ensures counter_out == counter_in + Cost(TraversalWork(),
-      key.SizeBound(context.keyWeight), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context,
+      key.Size(context.keyWeight))
 
 
   method PickKey(ghost counter_in:nat, ghost context:MapContext<K,V>) returns (key:Set<K>, ghost counter_out:nat)
@@ -591,17 +610,17 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
     ensures key.USizeBound(context.keyWeight) == key.SizeBound(context.keyWeight)
     ensures key.SizeBound(context.keyWeight) <= SizeBound(context.keyWeight, context.valueWeight)
     ensures key.ULeafBits(context.keyWeight) <= LeafBits(context.keyWeight, context.valueWeight)
-    ensures counter_out == counter_in + Cost(key.TraversalWork(), 0, context)
+    ensures counter_out == counter_in + Cost(key.TraversalWork(), context)
 
   method Count(ghost counter_in:nat, ghost context:MapContext<K,V>) returns (cardinality:nat, ghost counter_out:nat)
     requires Valid()
     ensures cardinality == Cardinality()
-    ensures counter_out == counter_in + Cost(1, 0, context)
+    ensures counter_out == counter_in + Cost(1, context)
 
   method IsEmpty(ghost counter_in:nat, ghost context:MapContext<K,V>) returns (empty:bool, ghost counter_out:nat)
     requires Valid()
     ensures empty == (Model() == map[])
-    ensures counter_out == counter_in + Cost(1, 0, context)
+    ensures counter_out == counter_in + Cost(1, context)
 
   method Copy(ghost counter_in:nat, ghost context:MapContext<K,V>) returns (result:Map_Set_T<K, V>, ghost counter_out:nat)
     requires Valid()
@@ -612,9 +631,9 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
     ensures result.Universe() == Model()
     ensures result.SizeBound(context.keyWeight, context.valueWeight) == SizeBound(context.keyWeight, context.valueWeight) && result.USizeBound(context.keyWeight,
         context.valueWeight) == SizeBound(context.keyWeight, context.valueWeight)
-    ensures counter_out == counter_in + Cost(TraversalWork(), 0, context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context)
 
-  // Complexity bounds
+  // Bounding lemmas
 
   lemma u_leaf_bits_bound(bits:nat, keyWeight:K -> nat, valueWeight:V -> nat)
     requires 1 <= bits
@@ -626,9 +645,9 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
 
   lemma u_size_bound(volume:nat, bits:nat, keyWeight:K -> nat, valueWeight:V -> nat)
     requires UVolumeBound() <= volume && ULeafBits(keyWeight, valueWeight) <= bits && 1 <= bits
-    ensures USizeBound(keyWeight, valueWeight) <= RepresentationSizeBound(volume, bits)
+    ensures USizeBound(keyWeight, valueWeight) <= RepresentationSizeBound(volume, EntryWidth(bits))
   {
-    representation_size_bound_monotonic(UVolumeBound(), ULeafBits(keyWeight, valueWeight), volume, bits);
+    representation_size_bound_monotonic(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, valueWeight)), volume, EntryWidth(bits));
   }
 
   lemma {:isolate_assertions} universe_within_bound(U:Map_Set_T<K, V>, context:MapContext<K,V>)
@@ -709,8 +728,8 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
     Size_map(Model(), key => Size_map(key, child => Size_set(child, keyWeight), innerValueWeight), valueWeight)
   }
 
-  ghost function {:opaque} SizeBound(keyWeight:K -> nat, innerValueWeight:V -> nat, valueWeight:R -> nat):(size:nat)
-    ensures size == RepresentationSizeBound(VolumeBound(), LeafBits(keyWeight, innerValueWeight, valueWeight))
+  ghost function {:opaque} {:isolate_assertions} SizeBound(keyWeight:K -> nat, innerValueWeight:V -> nat, valueWeight:R -> nat):(size:nat)
+    ensures size == RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(keyWeight, innerValueWeight, valueWeight)))
     ensures size == RepresentationSizeBound_map_mapset_t(Model(), keyWeight, innerValueWeight, valueWeight)
     ensures VolumeBound() <= size && LeafBits(keyWeight, innerValueWeight, valueWeight) <= size
     ensures Cardinality() <= size && CardinalityKeys() <= size && CardinalityKeysKeys() <= size
@@ -718,12 +737,13 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
     ensures 1 <= size
     ensures Valid() ==> size <= USizeBound(keyWeight, innerValueWeight, valueWeight)
   {
-    var size := RepresentationSizeBound(VolumeBound(), LeafBits(keyWeight, innerValueWeight, valueWeight));
+    var size := RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(keyWeight, innerValueWeight, valueWeight)));
     assert CardinalityKeysKeys() <= VolumeBoundKeys();
     assert VolumeBoundKeys() <= VolumeBound();
     assert Valid() ==> size <= USizeBound(keyWeight, innerValueWeight, valueWeight) by {
       if Valid() {
-        representation_size_bound_monotonic(VolumeBound(), LeafBits(keyWeight, innerValueWeight, valueWeight), UVolumeBound(), ULeafBits(keyWeight, innerValueWeight, valueWeight));
+        representation_size_bound_monotonic(VolumeBound(), EntryWidth(LeafBits(keyWeight, innerValueWeight, valueWeight)),
+          UVolumeBound(), EntryWidth(ULeafBits(keyWeight, innerValueWeight, valueWeight)));
       }
     }
     nat_multiplication_monotonic(3*VolumeBound(), 1, LeafBits(keyWeight, innerValueWeight, valueWeight));
@@ -732,14 +752,14 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
   }
 
   ghost function {:opaque} USizeBound(keyWeight:K -> nat, innerValueWeight:V -> nat, valueWeight:R -> nat):(size:nat)
-    ensures size == RepresentationSizeBound(UVolumeBound(), ULeafBits(keyWeight, innerValueWeight, valueWeight))
+    ensures size == RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, innerValueWeight, valueWeight)))
     ensures size == RepresentationSizeBound_map_mapset_t(Universe(), keyWeight, innerValueWeight, valueWeight)
     ensures UVolumeBound() <= size && ULeafBits(keyWeight, innerValueWeight, valueWeight) <= size
     ensures UCardinality() <= size && UCardinalityKeys() <= size && UCardinalityKeysKeys() <= size
     ensures UVolumeBoundKeys() <= size && UVolumeBoundKeysKeys() <= size
     ensures 1 <= size
   {
-    var size := RepresentationSizeBound(UVolumeBound(), ULeafBits(keyWeight, innerValueWeight, valueWeight));
+    var size := RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, innerValueWeight, valueWeight)));
     reveal UCardinalityKeys(), UCardinalityKeysKeys();
     assert UCardinalityKeysKeys() <= UVolumeBoundKeys();
     assert UVolumeBoundKeys() <= UVolumeBound();
@@ -758,12 +778,12 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
     ensures 1 <= bits
   { MaxLeafBits_map_mapset_t(Universe(), keyWeight, innerValueWeight, valueWeight) }
 
-  ghost function Cost(work:nat, operandSize:nat, context:NestedMapContext<K,V,R>):(cost:nat)
+  ghost function Cost(work:nat, context:NestedMapContext<K,V,R>, operandSize:nat := 0):(cost:nat)
     ensures
       (work <= context.bound+1 && SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <= context.bound && operandSize <= context.bound)
       ==> (cost <= BudgetPrimitiveStep(context.bound))
   {
-    var size := SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight);
+    var size := Size(context.keyWeight, context.innerValueWeight, context.valueWeight);
     collection_step_bound(work, size, operandSize, context.bound);
     CostRepresentation(work, size, operandSize)
   }
@@ -773,15 +793,15 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
     requires key.Model() in Model().Keys
     ensures value == Model()[key.Model()]
     ensures context.valueWeight(value) <= SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight)
-    ensures counter_out == counter_in + Cost(TraversalWork(),
-      key.SizeBound(context.keyWeight, context.innerValueWeight), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context,
+      key.Size(context.keyWeight, context.innerValueWeight))
 
 
   method ContainsKey(key:Map_Set_T<K, V>, ghost counter_in:nat, ghost context:NestedMapContext<K,V,R>) returns (contains:bool, ghost counter_out:nat)
     requires Valid()
     ensures contains == (key.Model() in Model().Keys)
-    ensures counter_out == counter_in + Cost(TraversalWork(),
-      key.SizeBound(context.keyWeight, context.innerValueWeight), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context,
+      key.Size(context.keyWeight, context.innerValueWeight))
 
   method Insert(key:Map_Set_T<K, V>, value:R, ghost counter_in:nat, ghost context:NestedMapContext<K,V,R>)
       returns (result:Map_MapSet_T<K, V, R>, ghost counter_out:nat)
@@ -795,8 +815,8 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
     ensures result.ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
           MaxLeafWeight(ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight),
             MaxLeafWeight(key.LeafBits(context.keyWeight, context.innerValueWeight), context.valueWeight(value)))
-    ensures counter_out == counter_in + Cost(TraversalWork(),
-      key.SizeBound(context.keyWeight, context.innerValueWeight) + context.valueWeight(value), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context,
+      key.Size(context.keyWeight, context.innerValueWeight) + context.valueWeight(value))
 
 
   method Remove(key:Map_Set_T<K, V>, ghost counter_in:nat, ghost context:NestedMapContext<K,V,R>)
@@ -813,8 +833,8 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
     ensures result.Keys() == Keys() - {key.Model()}
     ensures result.SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <= SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight)
     ensures result.USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) == USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight)
-    ensures counter_out == counter_in + Cost(TraversalWork(),
-      key.SizeBound(context.keyWeight, context.innerValueWeight), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context,
+      key.Size(context.keyWeight, context.innerValueWeight))
 
 
   method PickKey(ghost counter_in:nat, ghost context:NestedMapContext<K,V,R>) returns (key:Map_Set_T<K, V>, ghost counter_out:nat)
@@ -832,17 +852,17 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
     ensures key.USizeBound(context.keyWeight, context.innerValueWeight) == key.SizeBound(context.keyWeight, context.innerValueWeight)
     ensures key.SizeBound(context.keyWeight, context.innerValueWeight) <= SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight)
     ensures key.ULeafBits(context.keyWeight, context.innerValueWeight) <= LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight)
-    ensures counter_out == counter_in + Cost(key.TraversalWork(), 0, context)
+    ensures counter_out == counter_in + Cost(key.TraversalWork(), context)
 
   method Count(ghost counter_in:nat, ghost context:NestedMapContext<K,V,R>) returns (cardinality:nat, ghost counter_out:nat)
     requires Valid()
     ensures cardinality == Cardinality()
-    ensures counter_out == counter_in + Cost(1, 0, context)
+    ensures counter_out == counter_in + Cost(1, context)
 
   method IsEmpty(ghost counter_in:nat, ghost context:NestedMapContext<K,V,R>) returns (empty:bool, ghost counter_out:nat)
     requires Valid()
     ensures empty == (Model() == map[])
-    ensures counter_out == counter_in + Cost(1, 0, context)
+    ensures counter_out == counter_in + Cost(1, context)
 
   method Copy(ghost counter_in:nat, ghost context:NestedMapContext<K,V,R>) returns (result:Map_MapSet_T<K, V, R>, ghost counter_out:nat)
     requires Valid()
@@ -856,9 +876,9 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
     ensures result.SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) == SizeBound(context.keyWeight, context.innerValueWeight,
         context.valueWeight) && result.USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) == SizeBound(context.keyWeight,
         context.innerValueWeight, context.valueWeight)
-    ensures counter_out == counter_in + Cost(TraversalWork(), 0, context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context)
 
-  // Complexity bounds
+  // Bounding lemmas
 
   lemma u_leaf_bits_bound(bits:nat, keyWeight:K -> nat, innerValueWeight:V -> nat, valueWeight:R -> nat)
     requires 1 <= bits
@@ -870,9 +890,9 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
 
   lemma u_size_bound(volume:nat, bits:nat, keyWeight:K -> nat, innerValueWeight:V -> nat, valueWeight:R -> nat)
     requires UVolumeBound() <= volume && ULeafBits(keyWeight, innerValueWeight, valueWeight) <= bits && 1 <= bits
-    ensures USizeBound(keyWeight, innerValueWeight, valueWeight) <= RepresentationSizeBound(volume, bits)
+    ensures USizeBound(keyWeight, innerValueWeight, valueWeight) <= RepresentationSizeBound(volume, EntryWidth(bits))
   {
-    representation_size_bound_monotonic(UVolumeBound(), ULeafBits(keyWeight, innerValueWeight, valueWeight), volume, bits);
+    representation_size_bound_monotonic(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, innerValueWeight, valueWeight)), volume, EntryWidth(bits));
   }
 
   lemma {:isolate_assertions} universe_within_bound(U:Map_MapSet_T<K, V, R>, context:NestedMapContext<K,V,R>)
@@ -933,4 +953,4 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
 
 // Construction cost for all map shapes, independent of key and value types
 ghost function CostNew_MapFamily():nat
-{ CostRepresentation(1, 1, 0) }
+{ CostRepresentation(1, 1) }

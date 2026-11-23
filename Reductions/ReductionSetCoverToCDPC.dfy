@@ -2,6 +2,7 @@ include "../Arithmetic/Rationals.dfy"
 include "../Arithmetic/BitLengths.dfy"
 include "../Problems/SetCover.dfy"
 include "../Problems/CDPCLemmas.dfy"
+
 /*
 Reduction Set Cover -> CDPC
 
@@ -13,10 +14,8 @@ method instrumented with a counter in TransformationSetCoverToCDPC.dfy.
 
 set_cover_to_cdpc_correct is the lemma that demonstrates the mathematical
 correctness of the reduction.
-
 */
 
-// Lemma that demonstrates the correctness of the reduction
 lemma set_cover_to_cdpc_correct<T(!new)>(instance:SetCoverModel<T>)
   requires SetCoverValidInstance(instance)
   ensures SetCover(instance) <==> CDPC(SetCoverToCDPC(instance))
@@ -33,7 +32,6 @@ lemma set_cover_to_cdpc_forward<T(!new)>(instance:SetCoverModel<T>)
   // Otherwise choose a SetCoverCertificate for source and call
   // set_cover_cdpc_cover_interview_certificate; its InterviewFits guarantee and
   // semantic result supply the existential witness required by CDPC.
-
 
 lemma set_cover_to_cdpc_backward<T(!new)>(instance:SetCoverModel<T>)
   requires SetCoverValidInstance(instance)

@@ -3,63 +3,106 @@ include "../Foundations/RepresentationCosts.dfy"
 include "../Foundations/CollectionMaxima.dfy"
 include "../Foundations/RepresentationBounds.dfy"
 /*
-Traits for sets of different levels of nesting
+Traits for sets of different levels of nesting.
 Concrete implementations are defined in ConcreteSet.dfy.
 */
 
 // Shared functionality between the different set traits.
 trait SetFamily<E, T> {
+  // Opaque boundary keeps the compiled representation out of client proofs.
   ghost function Model():set<E>
+  // Upper bound of the model. Used for adding simpler computational costs on changing models.
   ghost function Universe():set<E>
 
+  // Indicates that the model satisfies the required validity constraints.
+  // Model-to-universe measure bounds follow from inclusion, but they are added to help the verifier.
   ghost predicate Valid()
     ensures Valid() ==> Model() <= Universe()
 
+  // Cardinality of the model and universe.
   ghost function Cardinality():nat { |Model()| }
   ghost function UCardinality():nat { |Universe()| }
 
+  // Volume of the model and universe
+  // The volume is an upper bound of the total number of elements of the collection.
+  // It is a multiplication of the cardinalities of the nested sets of each level
+  // (with some +1 to ensure that a nested empty set doesn't nullify the entire volume).
   ghost function VolumeBound():nat
   ghost function UVolumeBound():nat
 
+  // Size required to store each element (taking into account the size reserved for the headers).
+  ghost function EntryWidth(bits:nat):(width:nat)
+    requires 1 <= bits
+    ensures 1 <= width
+  { SetEntryWidth(bits) }
+
+  // Size of the collection.
+  ghost function Size(weight:T -> nat):(size:nat)
+    ensures size <= SizeBound(weight)
+
+  // Simpler upper bound of the size of the collection, constructed using the volume.
+  // Used to aid verification.
   ghost function SizeBound(weight:T -> nat):nat
 
+  // Simpler upper bound of the size of the universe.
+  // Note that we have not defined an exact size of the universe, as it would serve no use;
+  // the universe is only used for verification.
   ghost function USizeBound(weight:T -> nat):(size:nat)
-    ensures size == RepresentationSizeBound(UVolumeBound(), ULeafBits(weight))
+    ensures size == RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(weight)))
 
+  // Upper bound of the bits of the elements of the collection.
   ghost function ULeafBits(weight:T -> nat):(bits:nat)
     ensures 1 <= bits
 
+  // Used as a precondition to guarantee that the collection's ghost instrumentation is valid at initialization.
   ghost predicate Init() {
     Valid() && Model() == Universe()
   }
 
+  // Indicates that the universe of the collection is within the model of a reference.
+  // E.g. used in loops that traverse a collection, removing some of its elements,
+  // to reason with the simpler static upper bounds of the original set.
   ghost predicate UniverseWithin(reference:SetFamily<E, T>) {
     Valid() && reference.Valid() && Universe() <= reference.Model()
   }
 
-  // Structural work factors used by the common cost calculation.
+  // Maximum number of elements that need to be traversed for an operation.
+  // Used to obtain the total cost of the operations.
   ghost function CombinedTraversalWork(other:SetFamily<E, T>):nat { VolumeBound() + other.VolumeBound() + 1 }
   ghost function TraversalWork():nat { VolumeBound() + 1 }
 
-  ghost function Cost(work:nat, operandSize:nat, context:SetContext<T>):(cost:nat)
+  /* 
+  Given:
+  * a workload,
+  * possibly the size of an operand (e.g. the element added in insertion),
+  * and a context (which carries a weight function that matches the cost paradigm used e.g. nat bits,
+  and a bound of the work done, operand size and collection size, which is often a bound on the
+  size of the instance of the problem),
+  obtains the cost of the operation and uses the given instance bound (if valid) to obtain an
+  operation-agnostic bound of the cost of the operation, which is used to aid verification.
+  */
+  ghost function Cost(work:nat, context:SetContext<T>, operandSize:nat := 0):(cost:nat)
     ensures
       (work <= context.bound+1 && SizeBound(context.weight) <= context.bound && operandSize <= context.bound)
       ==> (cost <= BudgetPrimitiveStep(context.bound))
   {
-    var size := SizeBound(context.weight);
+    var size := Size(context.weight);
     collection_step_bound(work, size, operandSize, context.bound);
     CostRepresentation(work, size, operandSize)
   }
 
+  // Operations that do not depend on the inner structure of the collection are generalized in the family.
   method IsEmpty(ghost counter_in:nat, ghost context:SetContext<T>) returns (b:bool, ghost counter_out:nat)
     requires Valid()
     ensures b == (Model() == {})
-    ensures counter_out == counter_in + Cost(1, 0, context)
+    ensures counter_out == counter_in + Cost(1, context)
 
   method Count(ghost counter_in:nat, ghost context:SetContext<T>) returns (cardinality:nat, ghost counter_out:nat)
     requires Valid()
     ensures cardinality == Cardinality()
-    ensures counter_out == counter_in + Cost(1, 0, context)
+    ensures counter_out == counter_in + Cost(1, context)
+
+  // Bounding lemmas
 
   lemma universe_within_transitive(middle:SetFamily<E, T>, reference:SetFamily<E, T>)
     requires UniverseWithin(middle)
@@ -67,13 +110,17 @@ trait SetFamily<E, T> {
     ensures UniverseWithin(reference)
   {}
 
-  // Complexity bounds
+  lemma entry_width_monotonic(bits:nat, bound:nat)
+    requires 1 <= bits <= bound
+    ensures EntryWidth(bits) <= EntryWidth(bound)
+  {}
 
   lemma u_size_bound(volume:nat, bits:nat, weight:T -> nat)
     requires UVolumeBound() <= volume && ULeafBits(weight) <= bits && 1 <= bits
-    ensures USizeBound(weight) <= RepresentationSizeBound(volume, bits)
+    ensures USizeBound(weight) <= RepresentationSizeBound(volume, EntryWidth(bits))
   {
-    representation_size_bound_monotonic(UVolumeBound(), ULeafBits(weight), volume, bits);
+    entry_width_monotonic(ULeafBits(weight), bits);
+    representation_size_bound_monotonic(UVolumeBound(), EntryWidth(ULeafBits(weight)), volume, EntryWidth(bits));
   }
 }
 
@@ -81,13 +128,9 @@ trait SetFamily<E, T> {
 trait Set<T(==)> extends SetFamily<T, T> {
   // Compilable representation view. Intended for concrete implementations only
   function ExecutableModel():set<T>
-  // Opaque boundary keeps the compiled representation out of client proofs
   ghost function {:opaque} Model():set<T> { ExecutableModel() }
-  // Upper bound of the model. Used for adding simpler computational costs on changing models
   ghost function Universe():set<T>
 
-  // Indicates that the model satisfies the required validity constraints
-  // Model-to-universe measure bounds follow from inclusion, but they are added to help the verifier
   ghost predicate Valid()
     ensures Valid() ==> Model() <= Universe()
   {
@@ -110,16 +153,16 @@ trait Set<T(==)> extends SetFamily<T, T> {
   }
 
   ghost function SizeBound(weight:T -> nat):(size:nat)
-    ensures size == RepresentationSizeBound(VolumeBound(), LeafBits(weight))
+    ensures size == RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(weight)))
     ensures VolumeBound() <= size && LeafBits(weight) <= size
     ensures Cardinality() <= size
     ensures 1 <= size
     ensures Valid() ==> size <= USizeBound(weight)
   {
-    var size := RepresentationSizeBound(VolumeBound(), LeafBits(weight));
+    var size := RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(weight)));
     assert Valid() ==> size <= USizeBound(weight) by {
       if Valid() {
-        representation_size_bound_monotonic(VolumeBound(), LeafBits(weight), UVolumeBound(), ULeafBits(weight));
+        representation_size_bound_monotonic(VolumeBound(), EntryWidth(LeafBits(weight)), UVolumeBound(), EntryWidth(ULeafBits(weight)));
       }
     }
     assert size == RepresentationSizeBound_set(Model(), weight);
@@ -127,17 +170,16 @@ trait Set<T(==)> extends SetFamily<T, T> {
   }
 
   ghost function USizeBound(weight:T -> nat):(size:nat)
-    ensures size == RepresentationSizeBound(UVolumeBound(), ULeafBits(weight))
+    ensures size == RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(weight)))
     ensures UVolumeBound() <= size && ULeafBits(weight) <= size
     ensures UCardinality() <= size
     ensures 1 <= size
   {
-    var size := RepresentationSizeBound(UVolumeBound(), ULeafBits(weight));
+    var size := RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(weight)));
     assert size == RepresentationSizeBound_set(Universe(), weight);
     size
   }
 
-  // Leaf interpretation is shared by model, retained universe and operands.
   ghost function LeafBits(weight:T -> nat):(bits:nat)
     ensures 1 <= bits
     ensures Valid() ==> bits <= ULeafBits(weight)
@@ -156,17 +198,17 @@ trait Set<T(==)> extends SetFamily<T, T> {
     ensures e in Universe()
     ensures context.weight(e) <= SizeBound(context.weight)
     ensures context.weight(e) <= LeafBits(context.weight)
-    ensures counter_out == counter_in + Cost(1, 0, context)
+    ensures counter_out == counter_in + Cost(1, context)
 
   method Equal(other:Set<T>, ghost counter_in:nat, ghost context:SetContext<T>) returns (equal:bool, ghost counter_out:nat)
     requires Valid() && other.Valid()
     ensures equal == (Model() == other.Model())
-    ensures counter_out == counter_in + Cost(CombinedTraversalWork(other), other.SizeBound(context.weight), context)
+    ensures counter_out == counter_in + Cost(CombinedTraversalWork(other), context, other.Size(context.weight))
 
   method Contains(e:T, ghost counter_in:nat, ghost context:SetContext<T>) returns (b:bool, ghost counter_out:nat)
     requires Valid()
     ensures b == (e in Model())
-    ensures counter_out == counter_in + Cost(TraversalWork(), context.weight(e), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context, context.weight(e))
 
   method Add(e:T, ghost counter_in:nat, ghost context:SetContext<T>) returns (R:Set<T>, ghost counter_out:nat)
     requires Valid()
@@ -176,7 +218,7 @@ trait Set<T(==)> extends SetFamily<T, T> {
     ensures R.Universe() == Universe() + {e}
     ensures R.Model() == Model() + {e}
     ensures R.ULeafBits(context.weight) <= MaxLeafWeight(ULeafBits(context.weight), context.weight(e))
-    ensures counter_out == counter_in + Cost(TraversalWork(), context.weight(e), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context, context.weight(e))
 
   method Remove(e:T, ghost counter_in:nat, ghost context:SetContext<T>) returns (R:Set<T>, ghost counter_out:nat)
     requires Valid()
@@ -187,7 +229,7 @@ trait Set<T(==)> extends SetFamily<T, T> {
     ensures R.Model() == Model() - {e}
     ensures R.SizeBound(context.weight) <= SizeBound(context.weight)
     ensures R.USizeBound(context.weight) == USizeBound(context.weight)
-    ensures counter_out == counter_in + Cost(TraversalWork(), context.weight(e), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context, context.weight(e))
 
   method Copy(ghost counter_in:nat, ghost context:SetContext<T>) returns (R:Set<T>, ghost counter_out:nat)
     requires Valid()
@@ -195,9 +237,9 @@ trait Set<T(==)> extends SetFamily<T, T> {
     ensures R.Model() == Model()
     ensures R.Universe() == Model()
     ensures R.SizeBound(context.weight) == SizeBound(context.weight) && R.USizeBound(context.weight) == SizeBound(context.weight)
-    ensures counter_out == counter_in + Cost(TraversalWork(), 0, context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context)
 
-  // Complexity bounds
+  // Bounding lemmas
 
   // Numeric growth bounds are composed once from structural and leaf bounds.
   lemma u_leaf_bits_bound(bits:nat, weight:T -> nat)
@@ -257,17 +299,17 @@ trait SetSet<T(==)> extends SetFamily<set<T>, T> {
   }
 
   ghost function SizeBound(weight:T -> nat):(size:nat)
-    ensures size == RepresentationSizeBound(VolumeBound(), LeafBits(weight))
+    ensures size == RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(weight)))
     ensures VolumeBound() <= size && LeafBits(weight) <= size
     ensures Cardinality() <= size && Cardinality1() <= size
     ensures VolumeBound1() <= size
     ensures 1 <= size
     ensures Valid() ==> size <= USizeBound(weight)
   {
-    var size := RepresentationSizeBound(VolumeBound(), LeafBits(weight));
+    var size := RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(weight)));
     assert Valid() ==> size <= USizeBound(weight) by {
       if Valid() {
-        representation_size_bound_monotonic(VolumeBound(), LeafBits(weight), UVolumeBound(), ULeafBits(weight));
+        representation_size_bound_monotonic(VolumeBound(), EntryWidth(LeafBits(weight)), UVolumeBound(), EntryWidth(ULeafBits(weight)));
       }
     }
     assert size == RepresentationSizeBound_setset(Model(), weight);
@@ -275,13 +317,13 @@ trait SetSet<T(==)> extends SetFamily<set<T>, T> {
   }
 
   ghost function USizeBound(weight:T -> nat):(size:nat)
-    ensures size == RepresentationSizeBound(UVolumeBound(), ULeafBits(weight))
+    ensures size == RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(weight)))
     ensures UVolumeBound() <= size && ULeafBits(weight) <= size
     ensures UCardinality() <= size && UCardinality1() <= size
     ensures UVolumeBound1() <= size
     ensures 1 <= size
   {
-    var size := RepresentationSizeBound(UVolumeBound(), ULeafBits(weight));
+    var size := RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(weight)));
     reveal UCardinality1();
     assert size == RepresentationSizeBound_setset(Universe(), weight);
     size
@@ -309,17 +351,17 @@ trait SetSet<T(==)> extends SetFamily<set<T>, T> {
     ensures e.USizeBound(context.weight) == e.SizeBound(context.weight)
     ensures e.SizeBound(context.weight) <= SizeBound(context.weight)
     ensures e.ULeafBits(context.weight) <= LeafBits(context.weight)
-    ensures counter_out == counter_in + Cost(e.TraversalWork(), 0, context)
+    ensures counter_out == counter_in + Cost(e.TraversalWork(), context)
 
   method Equal(other:SetSet<T>, ghost counter_in:nat, ghost context:SetContext<T>) returns (equal:bool, ghost counter_out:nat)
     requires Valid() && other.Valid()
     ensures equal == (Model() == other.Model())
-    ensures counter_out == counter_in + Cost(CombinedTraversalWork(other), other.SizeBound(context.weight), context)
+    ensures counter_out == counter_in + Cost(CombinedTraversalWork(other), context, other.Size(context.weight))
 
   method Contains(e:Set<T>, ghost counter_in:nat, ghost context:SetContext<T>) returns (b:bool, ghost counter_out:nat)
     requires Valid()
     ensures b == (e.Model() in Model())
-    ensures counter_out == counter_in + Cost(TraversalWork(), e.SizeBound(context.weight), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context, e.Size(context.weight))
 
   method Add(e:Set<T>, ghost counter_in:nat, ghost context:SetContext<T>) returns (R:SetSet<T>, ghost counter_out:nat)
     requires Valid()
@@ -330,7 +372,7 @@ trait SetSet<T(==)> extends SetFamily<set<T>, T> {
     ensures R.Universe() == Universe() + {e.Model()}
     ensures R.Model() == Model() + {e.Model()}
     ensures R.ULeafBits(context.weight) <= MaxLeafWeight(ULeafBits(context.weight), e.LeafBits(context.weight))
-    ensures counter_out == counter_in + Cost(TraversalWork(), e.SizeBound(context.weight), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context, e.Size(context.weight))
 
   method Remove(e:Set<T>, ghost counter_in:nat, ghost context:SetContext<T>) returns (R:SetSet<T>, ghost counter_out:nat)
     requires Valid()
@@ -342,7 +384,7 @@ trait SetSet<T(==)> extends SetFamily<set<T>, T> {
     ensures R.Model() == Model() - {e.Model()}
     ensures R.SizeBound(context.weight) <= SizeBound(context.weight)
     ensures R.USizeBound(context.weight) == USizeBound(context.weight)
-    ensures counter_out == counter_in + Cost(TraversalWork(), e.SizeBound(context.weight), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context, e.Size(context.weight))
 
   method Copy(ghost counter_in:nat, ghost context:SetContext<T>) returns (R:SetSet<T>, ghost counter_out:nat)
     requires Valid()
@@ -352,9 +394,9 @@ trait SetSet<T(==)> extends SetFamily<set<T>, T> {
     ensures R.Model() == Model()
     ensures R.Universe() == Model()
     ensures R.SizeBound(context.weight) == SizeBound(context.weight) && R.USizeBound(context.weight) == SizeBound(context.weight)
-    ensures counter_out == counter_in + Cost(TraversalWork(), 0, context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context)
 
-  // Complexity bounds
+  // Bounding lemmas
 
   lemma u_leaf_bits_bound(bits:nat, weight:T -> nat)
     requires 1 <= bits
@@ -438,19 +480,19 @@ trait SetSetSet<T(==)> extends SetFamily<set<set<T>>, T> {
   }
 
   ghost function SizeBound(weight:T -> nat):(size:nat)
-    ensures size == RepresentationSizeBound(VolumeBound(), LeafBits(weight))
+    ensures size == RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(weight)))
     ensures VolumeBound() <= size && LeafBits(weight) <= size
     ensures Cardinality() <= size && Cardinality1() <= size && Cardinality2() <= size
     ensures VolumeBound1() <= size && VolumeBound2() <= size
     ensures 1 <= size
     ensures Valid() ==> size <= USizeBound(weight)
   {
-    var size := RepresentationSizeBound(VolumeBound(), LeafBits(weight));
+    var size := RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(weight)));
     assert Cardinality2() <= VolumeBound1();
     assert VolumeBound1() <= VolumeBound();
     assert Valid() ==> size <= USizeBound(weight) by {
       if Valid() {
-        representation_size_bound_monotonic(VolumeBound(), LeafBits(weight), UVolumeBound(), ULeafBits(weight));
+        representation_size_bound_monotonic(VolumeBound(), EntryWidth(LeafBits(weight)), UVolumeBound(), EntryWidth(ULeafBits(weight)));
       }
     }
     nat_multiplication_monotonic(3*VolumeBound(), 1, LeafBits(weight));
@@ -459,13 +501,13 @@ trait SetSetSet<T(==)> extends SetFamily<set<set<T>>, T> {
   }
 
   ghost function USizeBound(weight:T -> nat):(size:nat)
-    ensures size == RepresentationSizeBound(UVolumeBound(), ULeafBits(weight))
+    ensures size == RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(weight)))
     ensures UVolumeBound() <= size && ULeafBits(weight) <= size
     ensures UCardinality() <= size && UCardinality1() <= size && UCardinality2() <= size
     ensures UVolumeBound1() <= size && UVolumeBound2() <= size
     ensures 1 <= size
   {
-    var size := RepresentationSizeBound(UVolumeBound(), ULeafBits(weight));
+    var size := RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(weight)));
     reveal UCardinality1(), UCardinality2();
     assert UCardinality2() <= UVolumeBound1();
     assert UVolumeBound1() <= UVolumeBound();
@@ -498,18 +540,18 @@ trait SetSetSet<T(==)> extends SetFamily<set<set<T>>, T> {
     ensures e.USizeBound(context.weight) == e.SizeBound(context.weight)
     ensures e.SizeBound(context.weight) <= SizeBound(context.weight)
     ensures e.ULeafBits(context.weight) <= LeafBits(context.weight)
-    ensures counter_out == counter_in + Cost(e.TraversalWork(), 0, context)
+    ensures counter_out == counter_in + Cost(e.TraversalWork(), context)
 
   
   method Equal(other:SetSetSet<T>, ghost counter_in:nat, ghost context:SetContext<T>) returns (equal:bool, ghost counter_out:nat)
     requires Valid() && other.Valid()
     ensures equal == (Model() == other.Model())
-    ensures counter_out == counter_in + Cost(CombinedTraversalWork(other), other.SizeBound(context.weight), context)
+    ensures counter_out == counter_in + Cost(CombinedTraversalWork(other), context, other.Size(context.weight))
 
   method Contains(e:SetSet<T>, ghost counter_in:nat, ghost context:SetContext<T>) returns (b:bool, ghost counter_out:nat)
     requires Valid()
     ensures b == (e.Model() in Model())
-    ensures counter_out == counter_in + Cost(TraversalWork(), e.SizeBound(context.weight), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context, e.Size(context.weight))
 
   method Add(e:SetSet<T>, ghost counter_in:nat, ghost context:SetContext<T>) returns (R:SetSetSet<T>, ghost counter_out:nat)
     requires Valid()
@@ -521,7 +563,7 @@ trait SetSetSet<T(==)> extends SetFamily<set<set<T>>, T> {
     ensures R.Universe() == Universe() + {e.Model()}
     ensures R.Model() == Model() + {e.Model()}
     ensures R.ULeafBits(context.weight) <= MaxLeafWeight(ULeafBits(context.weight), e.LeafBits(context.weight))
-    ensures counter_out == counter_in + Cost(TraversalWork(), e.SizeBound(context.weight), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context, e.Size(context.weight))
 
   method Remove(e:SetSet<T>, ghost counter_in:nat, ghost context:SetContext<T>) returns (R:SetSetSet<T>, ghost counter_out:nat)
     requires Valid()
@@ -536,7 +578,7 @@ trait SetSetSet<T(==)> extends SetFamily<set<set<T>>, T> {
     ensures R.Model() == Model() - {e.Model()}
     ensures R.SizeBound(context.weight) <= SizeBound(context.weight)
     ensures R.USizeBound(context.weight) == USizeBound(context.weight)
-    ensures counter_out == counter_in + Cost(TraversalWork(), e.SizeBound(context.weight), context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context, e.Size(context.weight))
 
   method Copy(ghost counter_in:nat, ghost context:SetContext<T>) returns (R:SetSetSet<T>, ghost counter_out:nat)
     requires Valid()
@@ -550,9 +592,9 @@ trait SetSetSet<T(==)> extends SetFamily<set<set<T>>, T> {
     ensures R.Model() == Model()
     ensures R.Universe() == Model()
     ensures R.SizeBound(context.weight) == SizeBound(context.weight) && R.USizeBound(context.weight) == SizeBound(context.weight)
-    ensures counter_out == counter_in + Cost(TraversalWork(), 0, context)
+    ensures counter_out == counter_in + Cost(TraversalWork(), context)
 
-  // Complexity bounds
+  // Bounding lemmas
 
   lemma u_leaf_bits_bound(bits:nat, weight:T -> nat)
     requires 1 <= bits
@@ -612,6 +654,6 @@ trait SetSetSet<T(==)> extends SetFamily<set<set<T>>, T> {
 }
 
 
-// Construction cost for Set, SetSet and SetSetSet, independent of element type
+// Construction cost for Set, SetSet and SetSetSet, independent of element type.
 ghost function CostNew_SetFamily():nat
-{ CostRepresentation(1, 1, 0) }
+{ CostRepresentation(1, 1) }

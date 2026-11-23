@@ -1,7 +1,16 @@
 include "../Problems/HittingSet.dfy"
 include "../Problems/SetCover.dfy"
-// A set cover becomes a hitting set over the incidence sets.
 
+/*
+Reduction Set Cover -> Hitting Set
+
+SetCoverToHittingSet is the transformation function.
+
+set_cover_to_hitting_set_correct is the lemma that demonstrates the mathematical
+correctness of the reduction.
+*/
+
+// A set cover becomes a hitting set over the incidence sets.
 ghost function SetCoverToHittingSet<T>(instance:SetCoverModel<T>) : (r:HittingSetModel<set<T>>)
   requires SetCoverValidInstance(instance)
   ensures HittingSetValidInstance(r)
@@ -12,7 +21,6 @@ ghost function SetCoverToHittingSet<T>(instance:SetCoverModel<T>) : (r:HittingSe
 }
 
 // The construction preserves solutions in both directions.
-
 lemma set_cover_to_hitting_set_correct<T>(instance:SetCoverModel<T>)
   requires SetCoverValidInstance(instance)
   ensures SetCover(instance) <==> HittingSet(SetCoverToHittingSet(instance))

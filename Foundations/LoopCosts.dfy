@@ -1,8 +1,9 @@
 include "../Arithmetic/Arithmetic.dfy"
 
-// Representation of the budget that is helpful for loops.
-ghost function {:opaque} LinearLoopBudget(
-    base:nat, step:nat, processed:nat):nat
+// Loop lemmas used to aid the verification of loop costs.
+
+// Opaque representation of the budget during a loop.
+ghost function {:opaque} LinearLoopBudget(base:nat, step:nat, processed:nat):nat
 {
   base + processed * step
 }

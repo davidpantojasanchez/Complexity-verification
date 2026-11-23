@@ -28,7 +28,6 @@ method {:isolate_assertions} VerifySetCoverCore_simple<T(==)>(instance:SetCoverM
   if (!isSubset) {
     assert counter <= |U| + 1 + BudgetIsSubset_simple(U, certificate, S);
     budget_verify_set_cover_core_bound_simple(U, S, k, certificate);
-    assert counter <= BudgetVerifySetCoverCore_simple(U, S, k);
     return false, counter;
   }
   while (remainingUniverse != {} && accepted)

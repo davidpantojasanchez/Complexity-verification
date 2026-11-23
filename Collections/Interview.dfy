@@ -238,9 +238,9 @@ trait Interview<Q(==)> {
     ensures (SizeBound(context.weight) <= context.bound)
       ==> (cost <= BudgetPrimitiveStep(context.bound))
   {
-    var size := SizeBound(context.weight);
+    var size := Size(context.weight);
     collection_step_bound(1, size, 0, context.bound);
-    CostRepresentation(1, size, 0)
+    CostRepresentation(1, size)
   }
 
   method IsEnd(ghost counter_in:nat, ghost context:SetContext<Q>) returns (isEnd:bool, ghost counter_out:nat)
@@ -261,7 +261,7 @@ trait Interview<Q(==)> {
             if answer then Model().trueBranch else Model().falseBranch
     ensures counter_out == counter_in + Cost(context)
 
-  // Complexity bounds
+  // Bounding lemmas
   lemma size_branch_bound(answer:bool, weight:Q -> nat)
     requires Model().Ask?
     ensures InterviewRepresentationSizeBound(if answer then Model().trueBranch else Model().falseBranch, weight) < SizeBound(weight)
@@ -280,4 +280,4 @@ trait Interview<Q(==)> {
   }
 }
 
-ghost function CostNew_Interview(size:nat):nat { CostRepresentation(1, size, 0) }
+ghost function CostNew_Interview(size:nat):nat { CostRepresentation(1, size) }

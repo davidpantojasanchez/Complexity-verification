@@ -1,4 +1,7 @@
 
+// Basic example of Dafny code.
+// Unrelated to the project, simply used sometimes as an intuitive introductory example to Dafny for people without a background in verification.
+
 ghost function Fib(n:int) : int
   decreases n
   requires 0 <= n

@@ -160,7 +160,7 @@ lemma {:isolate_assertions} cdpc_construction_output_input_bound<T(!new)>(
 
 // Internal phase and representation bounds
 
-lemma cdpc_input_size_bound_polynomial<Q(!new)>(instance:CDPCInstance<Q>, interview:Interview<Q>, weight:Q -> nat)
+lemma {:isolate_assertions} cdpc_input_size_bound_polynomial<Q(!new)>(instance:CDPCInstance<Q>, interview:Interview<Q>, weight:Q -> nat)
   ensures var input := CDPCInputSize(instance, interview, weight);
     input <= CDPCInputSizeBound(instance, interview, weight) <=
       32*NatPower(input+1, 3)
@@ -303,7 +303,7 @@ lemma cdpc_construction_primitive_polynomial(n:nat, bits:nat)
   polynomial_product_bound(m, n+1, n+1, 1, 1, 1, 1);
   polynomial_product_bound(m, n+1, 1+(n+1)*(1+n), 1, 2, 1, 2);
   assert CDPCConstructionVolumeBound(n) <= 2*NatPower(m+1, 3);
-  representation_size_bound_polynomial(CDPCConstructionVolumeBound(n), bits+1, m, 2, 3);
+  representation_size_bound_polynomial(CDPCConstructionVolumeBound(n), MapEntryWidth(bits+1), m, 2, 3, 3);
   polynomial_degree_weaken(m, bits, 1, 1, 4);
   var size := CDPCConstructionSizeBound(n, bits);
   assert size <= 8*NatPower(m+1, 4);
@@ -550,8 +550,8 @@ lemma cdpc_construction_bounds(n:nat, bits:nat)
   ensures n <= CDPCConstructionVolumeBound(n)
   ensures n*(1+n) <= CDPCConstructionVolumeBound(n)
   ensures n*(1+n*(1+n)) <= CDPCConstructionVolumeBound(n)
-  ensures forall volume:nat, leaf:nat | volume <= CDPCConstructionVolumeBound(n) && 1 <= leaf <= bits ::
-    RepresentationSizeBound(volume, leaf) <= CDPCConstructionSizeBound(n, bits)-bits
+  ensures forall volume:nat, width:nat | volume <= CDPCConstructionVolumeBound(n) && 1 <= width <= MapEntryWidth(bits) ::
+    RepresentationSizeBound(volume, width) <= CDPCConstructionSizeBound(n, bits)-bits
   ensures forall work:nat, size:nat, operand:nat |
     work <= 2*CDPCConstructionSizeBound(n, bits)+1 &&
     size <= CDPCConstructionSizeBound(n, bits) && operand <= CDPCConstructionSizeBound(n, bits) ::
@@ -564,9 +564,9 @@ lemma cdpc_construction_bounds(n:nat, bits:nat)
   nonnegative_product_monotonic(2, n, 2*n, n);
   nonnegative_product_monotonic(1, 2*n*n, n, 2*n*n);
   var volumeBound := CDPCConstructionVolumeBound(n);
-  forall volume:nat, leaf:nat | volume <= volumeBound && 1 <= leaf <= bits
-    ensures RepresentationSizeBound(volume, leaf) <= CDPCConstructionSizeBound(n, bits)-bits
-  { representation_size_bound_monotonic(volume, leaf, volumeBound, bits+1); }
+  forall volume:nat, width:nat | volume <= volumeBound && 1 <= width <= MapEntryWidth(bits)
+    ensures RepresentationSizeBound(volume, width) <= CDPCConstructionSizeBound(n, bits)-bits
+  { representation_size_bound_monotonic(volume, width, volumeBound, MapEntryWidth(bits+1)); }
   var size := CDPCConstructionSizeBound(n, bits);
   cost_representation_uniform_bound(2*size+1, size, size);
 }
@@ -677,7 +677,7 @@ ghost function {:opaque} BudgetCDPCConstructionPrimitive(n:nat, bits:nat):(budge
 // The extra bits cover the value inserted alongside a compound key.
 ghost function {:opaque} CDPCConstructionSizeBound(n:nat, bits:nat):(size:nat)
   ensures bits+1 <= size
-{ RepresentationSizeBound(CDPCConstructionVolumeBound(n), bits+1)+bits }
+{ RepresentationSizeBound(CDPCConstructionVolumeBound(n), MapEntryWidth(bits+1))+bits }
 
 ghost function CDPCConstructionVolumeBound(n:nat):nat
 { (n+1)*(1+(n+1)*(1+n)) }

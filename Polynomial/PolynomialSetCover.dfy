@@ -193,7 +193,7 @@ lemma hitting_set_construction_size_bound_polynomial(n:nat)
   reveal HittingSetConstructionSizeBound();
   polynomial_product_bound(n,n,1+n,1,1,1,1);
   structural_volume_bound_polynomial(n,n*(1+n),n,1,2);
-  representation_size_bound_polynomial(n*(1+n*(1+n)),n+1,n,2,3);
+  representation_size_bound_polynomial(n*(1+n*(1+n)), SetEntryWidth(n+1), n, 2, 3, 3);
 }
 
 // A fixed output universe may contain repeated or empty incidence sets of sets.
@@ -323,7 +323,7 @@ ghost function BudgetTransformHittingSetToSetCoverPhase(n:nat):(budget:nat)
 // construction operation, including sets of sets of sets.
 ghost function {:opaque} HittingSetConstructionSizeBound(n:nat):(size:nat)
   ensures n <= size && 1 <= size
-{ RepresentationSizeBound(n*(1+n*(1+n)),n+1) }
+{ RepresentationSizeBound(n*(1+n*(1+n)), SetEntryWidth(n+1)) }
 
 ghost function BudgetAddSingletonSourceSet(size:nat):nat
 { 6*BudgetPrimitiveStep(size) }

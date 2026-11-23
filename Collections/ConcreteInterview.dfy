@@ -57,8 +57,8 @@ class ConcreteInterview<Q(==)> extends Interview<Q> {
 method New_Interview<Q(==)>(tree:InterviewModel<Q>, ghost counter_in:nat, ghost context:SetContext<Q>)
     returns (interview:Interview<Q>, ghost counter_out:nat)
   ensures interview.Model() == tree
-  ensures counter_out == counter_in + CostNew_Interview(InterviewRepresentationSizeBound(tree, context.weight))
+  ensures counter_out == counter_in + CostNew_Interview(InterviewSize(tree, context.weight))
 {
   interview := new ConcreteInterview(tree);
-  counter_out := counter_in + CostNew_Interview(InterviewRepresentationSizeBound(tree, context.weight));
+  counter_out := counter_in + CostNew_Interview(InterviewSize(tree, context.weight));
 }

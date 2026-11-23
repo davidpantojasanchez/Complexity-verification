@@ -63,7 +63,7 @@ method TransformSetCoverToCDPC<T(!new)>(instance:SetSystemInstance<T>, ghost wei
     r, counter := HandleNontrivialCase(U, source, privateQuestion, cardinalityS, k, weight, n, bits, counter);
     cdpc_construction_output_source_bound(r, n, source.Model()+{{}}, S.Model()+{{}});
   }
-  assert 0 < counter <= BudgetTransformSetCoverToCDPCPhase(n, bits);
+  assert {:split_here} 0 < counter <= BudgetTransformSetCoverToCDPCPhase(n, bits);
   budget_transform_set_cover_to_cdpc_input_bound(instance, weight);
   assert CDPCConstructionOutputBounds(r, n, S.Model()+{{}});
   assert CDPCConstructionBitsBounds(r, n) by {
@@ -95,8 +95,7 @@ method PrepareSourceSets<T(!new)>(S:SetSet<T>, ghost weight:T -> nat, ghost n:na
   S.u_volume_bound(n, n);
   ghost var context := BitSetCost(weight, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
-  counter := counter_in;
-  privateQuestion, counter := New_Set(counter);
+  privateQuestion, counter := New_Set(counter_in);
   noemptyS, counter := S.Remove(privateQuestion, counter, context);
   cardinalityS, counter := noemptyS.Count(counter, context);
 }
@@ -168,9 +167,8 @@ method HandlePositiveCase<T(!new)>(privateQuestion:Set<T>, ghost weight:T -> nat
   ghost var fitnessContext := BitNestedMapCost(weight, BoolBits, BoolBits, CDPCConstructionSizeBound(n, bits));
   ghost var multiplicityContext := BitNestedMapCost(weight, BoolBits, NatBits, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
-  counter := counter_in;
   var candidate:Map_Set_T<T, bool>;
-  candidate, counter := New_Map_Set_T(counter);
+  candidate, counter := New_Map_Set_T(counter_in);
   candidate, counter := candidate.Insert(privateQuestion, false, counter, mapContext);
 
   var fitness:Map_MapSet_T<T, bool, bool>;
@@ -216,9 +214,8 @@ method HandleNontrivialCase<T(!new)>(
 {
   ghost var context := BitSetCost(weight, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
-  counter := counter_in;
   var cardinalityU:nat;
-  cardinalityU, counter := U.Count(counter, context);
+  cardinalityU, counter := U.Count(counter_in, context);
   ghost var maximum := CDPCConstructionValueBound(n);
   var doubled, omega, nullMultiplicity:nat;
   nat_arithmetic_within_budget(2, cardinalityU, maximum);
@@ -285,8 +282,7 @@ method {:isolate_assertions} BuildElementCandidates<T(!new)>(U:Set<T>, S:SetSet<
   ghost var fitnessContext := BitNestedMapCost(weight, BoolBits, BoolBits, CDPCConstructionSizeBound(n, bits));
   ghost var multiplicityContext := BitNestedMapCost(weight, BoolBits, NatBits, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
-  counter := counter_in;
-  fitness, counter := New_Map_MapSet_T(counter);
+  fitness, counter := New_Map_MapSet_T(counter_in);
   multiplicity, counter := New_Map_MapSet_T(counter);
 
   var remainingElements:Set<T>;
@@ -366,7 +362,6 @@ method BuildSetCandidates<T(!new)>(S:SetSet<T>, privateQuestion:Set<T>, fitness_
 {
   ghost var context := BitSetCost(weight, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
-  counter := counter_in;
   fitness := fitness_in;
   multiplicity := multiplicity_in;
   // There is one set candidate per source question.  It answers true only to
@@ -375,7 +370,7 @@ method BuildSetCandidates<T(!new)>(S:SetSet<T>, privateQuestion:Set<T>, fitness_
   S.u_volume_bound(n, n);
   remainingSelectedQuestions := S;
   var remainingSelectedQuestionsEmpty:bool;
-  remainingSelectedQuestionsEmpty, counter := remainingSelectedQuestions.IsEmpty(counter, context);
+  remainingSelectedQuestionsEmpty, counter := remainingSelectedQuestions.IsEmpty(counter_in, context);
   ghost var setStart := counter;
   linear_loop_budget_zero(setStart, BudgetCandidateStep(n, bits));
   while !remainingSelectedQuestionsEmpty
@@ -456,14 +451,13 @@ method {:isolate_assertions} AddNullCandidate<T(!new)>(S:SetSet<T>, privateQuest
   ghost var fitnessContext := BitNestedMapCost(weight, BoolBits, BoolBits, CDPCConstructionSizeBound(n, bits));
   ghost var multiplicityContext := BitNestedMapCost(weight, BoolBits, NatBits, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
-  counter := counter_in;
   fitness := fitness_in;
   multiplicity := multiplicity_in;
   fitness_in.u_volume_bound(n, n, n);
   multiplicity_in.u_volume_bound(n, n, n);
   // The unique fit candidate answers false to every question.
   var nullCandidate:Map_Set_T<T, bool>;
-  nullCandidate, counter := New_Map_Set_T(counter);
+  nullCandidate, counter := New_Map_Set_T(counter_in);
   var remainingQuestions:SetSet<T>;
   S.u_volume_bound(n, n);
   remainingQuestions := S;
@@ -498,11 +492,10 @@ method {:isolate_assertions} AddNullCandidate<T(!new)>(S:SetSet<T>, privateQuest
       AddNullCandidateLoop(remainingQuestions, nullCandidate, weight, n, bits, counter);
   }
   linear_loop_budget_bound(nullStart, BudgetQuestionStep(n, bits), S.Cardinality(), n);
-  assert counter <= counter_in + 2*BudgetCDPCConstructionPrimitive(n, bits) + n*BudgetQuestionStep(n, bits);
   nullCandidate.u_volume_bound(n, n);
   nullCandidate, counter := nullCandidate.Insert(privateQuestion, false, counter, mapContext);
-  assert counter <= counter_in + 3*BudgetCDPCConstructionPrimitive(n, bits) + n*BudgetQuestionStep(n, bits);
   nullCandidate.u_volume_bound(n, n);
+  assert nullCandidate.Size(weight, BoolBits) + bits <= CDPCConstructionSizeBound(n, bits);
   fitness, counter := fitness.Insert(nullCandidate, true, counter, fitnessContext);
   assert counter <= counter_in + 4*BudgetCDPCConstructionPrimitive(n, bits) + n*BudgetQuestionStep(n, bits);
   nat_bits_monotonic(nullMultiplicity, CDPCConstructionValueBound(n));
@@ -588,18 +581,15 @@ method {:isolate_assertions} AddElementCandidate<T(!new)>(
   remainingElements := remainingElements_in;
   fitness := fitness_in;
   multiplicity := multiplicity_in;
-  counter := counter_in;
   var element:T;
-  element, counter := remainingElements.Pick(counter, context);
-  assert counter <= counter_in + BudgetCDPCConstructionPrimitive(n, bits);
-  assert remainingElements.Cost(remainingElements.TraversalWork(), weight(element), context) <=
+  element, counter := remainingElements.Pick(counter_in, context);
+  assert remainingElements.Cost(remainingElements.TraversalWork(), context, weight(element)) <=
     BudgetCDPCConstructionPrimitive(n, bits);
   remainingElements, counter := remainingElements.Remove(element, counter, context);
   assert counter <= counter_in + 2*BudgetCDPCConstructionPrimitive(n, bits);
 
   var candidate:Map_Set_T<T, bool>;
   candidate, counter := New_Map_Set_T(counter);
-  assert counter <= counter_in + 3*BudgetCDPCConstructionPrimitive(n, bits);
   var remainingQuestions:SetSet<T>;
   S.u_volume_bound(n, n);
   remainingQuestions := S;
@@ -642,14 +632,12 @@ method {:isolate_assertions} AddElementCandidate<T(!new)>(
   candidate.u_volume_bound(n, n);
   assert candidate.USizeBound(weight, BoolBits) <= CDPCConstructionSizeBound(n,bits)-bits;
   candidate, counter := candidate.Insert(privateQuestion, false, counter, mapContext);
-  assert counter <= counter_in + 5*BudgetCDPCConstructionPrimitive(n, bits) + n*BudgetQuestionStep(n, bits);
   candidate.u_volume_bound(n, n);
   assert candidate.USizeBound(weight, BoolBits) <= CDPCConstructionSizeBound(n,bits)-bits;
 
   assert candidate.LeafBits(weight, BoolBits) <= bits;
   var alreadyPresent:bool;
   alreadyPresent, counter := multiplicity.ContainsKey(candidate, counter, multiplicityContext);
-  assert counter <= counter_in + 6*BudgetCDPCConstructionPrimitive(n, bits) + n*BudgetQuestionStep(n, bits);
   if alreadyPresent {
     var previousMultiplicity:nat;
     previousMultiplicity, counter := multiplicity.Get(candidate, counter, multiplicityContext);
@@ -743,10 +731,9 @@ method BuildElementCandidateQuestionsLoop<T(!new)>(
   candidate_in.u_volume_bound(n, n);
   remainingQuestions := remainingQuestions_in;
   candidate := candidate_in;
-  counter := counter_in;
 
   var question:Set<T>;
-  question, counter := remainingQuestions.Pick(counter, context);
+  question, counter := remainingQuestions.Pick(counter_in, context);
   var answer:bool;
   answer, counter := question.Contains(element, counter, context);
   candidate, counter := candidate.Insert(question, answer, counter, mapContext);
@@ -829,11 +816,10 @@ method AddSetCandidate<T(!new)>(
   remainingSelectedQuestions := remainingSelectedQuestions_in;
   fitness := fitness_in;
   multiplicity := multiplicity_in;
-  counter := counter_in;
 
   var selectedQuestion:Set<T>;
   remainingSelectedQuestions_in.u_volume_bound(n, n);
-  selectedQuestion, counter := remainingSelectedQuestions.Pick(counter, context);
+  selectedQuestion, counter := remainingSelectedQuestions.Pick(counter_in, context);
   remainingSelectedQuestions, counter := remainingSelectedQuestions.Remove(selectedQuestion, counter, context);
 
   var candidate:Map_Set_T<T, bool>;
@@ -872,15 +858,11 @@ method AddSetCandidate<T(!new)>(
       BuildSetCandidateQuestionsLoop(remainingQuestions, candidate, selectedQuestion, weight, n, bits, counter);
   }
   linear_loop_budget_bound(questionStart, BudgetQuestionStep(n, bits), S.Cardinality(), n);
-  assert counter <= counter_in + 4*BudgetCDPCConstructionPrimitive(n, bits) + n*BudgetQuestionStep(n, bits);
   candidate.u_volume_bound(n, n);
   candidate, counter := candidate.Insert(privateQuestion, true, counter, mapContext);
-  assert counter <= counter_in + 5*BudgetCDPCConstructionPrimitive(n, bits) + n*BudgetQuestionStep(n, bits);
   candidate.u_volume_bound(n, n);
   fitness, counter := fitness.Insert(candidate, false, counter, fitnessContext);
-  assert counter <= counter_in + 6*BudgetCDPCConstructionPrimitive(n, bits) + n*BudgetQuestionStep(n, bits);
   multiplicity, counter := multiplicity.Insert(candidate, 1, counter, multiplicityContext);
-  assert counter <= counter_in + 7*BudgetCDPCConstructionPrimitive(n, bits) + n*BudgetQuestionStep(n, bits);
   remainingSelectedQuestionsEmpty, counter := remainingSelectedQuestions.IsEmpty(counter, context);
 }
 
@@ -936,10 +918,9 @@ method BuildSetCandidateQuestionsLoop<T(!new)>(
   candidate_in.u_volume_bound(n, n);
   remainingQuestions := remainingQuestions_in;
   candidate := candidate_in;
-  counter := counter_in;
 
   var question:Set<T>;
-  question, counter := remainingQuestions.Pick(counter, context);
+  question, counter := remainingQuestions.Pick(counter_in, context);
   var answer:bool;
   answer, counter := question.Equal(selectedQuestion, counter, context);
   candidate, counter := candidate.Insert(question, answer, counter, mapContext);
@@ -948,7 +929,7 @@ method BuildSetCandidateQuestionsLoop<T(!new)>(
 }
 
 // Extend the null candidate with a false answer to one remaining question.
-method AddNullCandidateLoop<T(!new)>(
+method {:isolate_assertions} AddNullCandidateLoop<T(!new)>(
     remainingQuestions_in:SetSet<T>,
     nullCandidate_in:Map_Set_T<T, bool>,
     ghost weight:T -> nat, ghost n:nat, ghost bits:nat, ghost counter_in:nat)
@@ -996,10 +977,9 @@ method AddNullCandidateLoop<T(!new)>(
   nullCandidate_in.u_volume_bound(n, n);
   remainingQuestions := remainingQuestions_in;
   nullCandidate := nullCandidate_in;
-  counter := counter_in;
 
   var question:Set<T>;
-  question, counter := remainingQuestions.Pick(counter, context);
+  question, counter := remainingQuestions.Pick(counter_in, context);
   nullCandidate, counter := nullCandidate.Insert(question, false, counter, mapContext);
   remainingQuestions, counter := remainingQuestions.Remove(question, counter, context);
   remainingQuestionsEmpty, counter := remainingQuestions.IsEmpty(counter, context);
