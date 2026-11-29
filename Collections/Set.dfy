@@ -27,8 +27,10 @@ trait SetFamily<E, T> {
   // The volume is an upper bound of the total number of elements of the collection.
   // It is a multiplication of the cardinalities of the nested sets of each level
   // (with some +1 to ensure that a nested empty set doesn't nullify the entire volume).
-  ghost function VolumeBound():nat
-  ghost function UVolumeBound():nat
+  ghost function VolumeBound():(volume:nat)
+    ensures Cardinality() <= volume
+  ghost function UVolumeBound():(volume:nat)
+    ensures UCardinality() <= volume
 
   // Size required to store each element (taking into account the size reserved for the headers).
   ghost function EntryWidth(bits:nat):(width:nat)
@@ -42,13 +44,16 @@ trait SetFamily<E, T> {
 
   // Simpler upper bound of the size of the collection, constructed using the volume.
   // Used to aid verification.
-  ghost function SizeBound(weight:T -> nat):nat
+  // The postcondition is useful for reasoning with the cost of operations that require combined traversals (e.g. equals).
+  ghost function SizeBound(weight:T -> nat):(size:nat)
+    ensures 1 + 2*VolumeBound() <= size
 
   // Simpler upper bound of the size of the universe.
   // Note that we have not defined an exact size of the universe, as it would serve no use;
   // the universe is only used for verification.
   ghost function USizeBound(weight:T -> nat):(size:nat)
     ensures size == RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(weight)))
+    ensures 1 + 2*UVolumeBound() <= size
 
   // Upper bound of the bits of the elements of the collection.
   ghost function ULeafBits(weight:T -> nat):(bits:nat)
@@ -59,11 +64,13 @@ trait SetFamily<E, T> {
     Valid() && Model() == Universe()
   }
 
-  // Indicates that the universe of the collection is within the model of a reference.
-  // E.g. used in loops that traverse a collection, removing some of its elements,
-  // to reason with the simpler static upper bounds of the original set.
-  ghost predicate UniverseWithin(reference:SetFamily<E, T>) {
-    Valid() && reference.Valid() && Universe() <= reference.Model()
+  // Indicates that this collection's model and universe are included in those of a reference.
+  // Used in loops that traverse a collection (even when filtered/not Init) or build subsets
+  // within a known reference, inheriting both model and universe bounds.
+  ghost predicate Within(reference:SetFamily<E, T>) {
+    Valid() && reference.Valid() &&
+    Model() <= reference.Model() &&
+    Universe() <= reference.Universe()
   }
 
   // Maximum number of elements that need to be traversed for an operation.
@@ -104,10 +111,10 @@ trait SetFamily<E, T> {
 
   // Bounding lemmas
 
-  lemma universe_within_transitive(middle:SetFamily<E, T>, reference:SetFamily<E, T>)
-    requires UniverseWithin(middle)
-    requires middle.UniverseWithin(reference)
-    ensures UniverseWithin(reference)
+  lemma within_transitive(middle:SetFamily<E, T>, reference:SetFamily<E, T>)
+    requires Within(middle)
+    requires middle.Within(reference)
+    ensures Within(reference)
   {}
 
   lemma entry_width_monotonic(bits:nat, bound:nat)
@@ -139,8 +146,12 @@ trait Set<T(==)> extends SetFamily<T, T> {
     VolumeBound() <= UVolumeBound()
   }
   
-  ghost function VolumeBound():nat { Cardinality() }
-  ghost function UVolumeBound():nat { UCardinality() }
+  ghost function VolumeBound():(volume:nat)
+    ensures Cardinality() <= volume
+  { Cardinality() }
+  ghost function UVolumeBound():(volume:nat)
+    ensures UCardinality() <= volume
+  { UCardinality() }
 
   ghost function Size(weight:T -> nat):(size:nat)
     ensures 1+Cardinality() <= size
@@ -154,6 +165,7 @@ trait Set<T(==)> extends SetFamily<T, T> {
 
   ghost function SizeBound(weight:T -> nat):(size:nat)
     ensures size == RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(weight)))
+    ensures 1 + 2*VolumeBound() <= size
     ensures VolumeBound() <= size && LeafBits(weight) <= size
     ensures Cardinality() <= size
     ensures 1 <= size
@@ -171,11 +183,13 @@ trait Set<T(==)> extends SetFamily<T, T> {
 
   ghost function USizeBound(weight:T -> nat):(size:nat)
     ensures size == RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(weight)))
+    ensures 1 + 2*UVolumeBound() <= size
     ensures UVolumeBound() <= size && ULeafBits(weight) <= size
     ensures UCardinality() <= size
     ensures 1 <= size
   {
     var size := RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(weight)));
+    nonnegative_product_monotonic(UVolumeBound(), 2, UVolumeBound(), EntryWidth(ULeafBits(weight)));
     assert size == RepresentationSizeBound_set(Universe(), weight);
     size
   }
@@ -250,15 +264,19 @@ trait Set<T(==)> extends SetFamily<T, T> {
     max_leaf_bits_bound_set(Universe(), weight, bits);
   }
 
-  lemma universe_within_bound(U:Set<T>, context:SetContext<T>)
-    requires UniverseWithin(U)
-    ensures Cardinality() <= UCardinality() <= U.Cardinality() <= U.UCardinality()
-    ensures VolumeBound() <= UVolumeBound() <= U.VolumeBound() <= U.UVolumeBound()
-    ensures SizeBound(context.weight) <= USizeBound(context.weight) <= U.SizeBound(context.weight) <= U.USizeBound(context.weight)
-    ensures LeafBits(context.weight) <= ULeafBits(context.weight) <= U.LeafBits(context.weight) <= U.ULeafBits(context.weight)
+  lemma within_bound(U:Set<T>, context:SetContext<T>)
+    requires Within(U)
+    ensures Cardinality() <= U.Cardinality() && UCardinality() <= U.UCardinality()
+    ensures VolumeBound() <= U.VolumeBound() && UVolumeBound() <= U.UVolumeBound()
+    ensures SizeBound(context.weight) <= U.SizeBound(context.weight) && USizeBound(context.weight) <= U.USizeBound(context.weight)
+    ensures LeafBits(context.weight) <= U.LeafBits(context.weight) && ULeafBits(context.weight) <= U.ULeafBits(context.weight)
+    ensures U.Init() ==> (UCardinality() <= U.Cardinality() && UVolumeBound() <= U.VolumeBound() &&
+      USizeBound(context.weight) <= U.SizeBound(context.weight) && ULeafBits(context.weight) <= U.LeafBits(context.weight))
   {
-    representation_subset_set(Universe(), U.Model(), context.weight);
-    subset_cardinality_bound_set(Universe(), U.Model());
+    representation_subset_set(Model(), U.Model(), context.weight);
+    representation_subset_set(Universe(), U.Universe(), context.weight);
+    subset_cardinality_bound_set(Model(), U.Model());
+    subset_cardinality_bound_set(Universe(), U.Universe());
   }
 
 }
@@ -282,8 +300,12 @@ trait SetSet<T(==)> extends SetFamily<set<T>, T> {
   ghost function Cardinality1():nat { MaxCardinality_set(Model()) }
   ghost function {:opaque} UCardinality1():nat { MaxCardinality_set(Universe()) }
 
-  ghost function VolumeBound():nat { Cardinality() * (1 + Cardinality1()) }
-  ghost function UVolumeBound():nat { UCardinality() * (1 + UCardinality1()) }
+  ghost function VolumeBound():(volume:nat)
+    ensures Cardinality() <= volume
+  { Cardinality() * (1 + Cardinality1()) }
+  ghost function UVolumeBound():(volume:nat)
+    ensures UCardinality() <= volume
+  { UCardinality() * (1 + UCardinality1()) }
   ghost function VolumeBound1():nat { Cardinality1() }
   ghost function UVolumeBound1():nat { UCardinality1() }
 
@@ -300,6 +322,7 @@ trait SetSet<T(==)> extends SetFamily<set<T>, T> {
 
   ghost function SizeBound(weight:T -> nat):(size:nat)
     ensures size == RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(weight)))
+    ensures 1 + 2*VolumeBound() <= size
     ensures VolumeBound() <= size && LeafBits(weight) <= size
     ensures Cardinality() <= size && Cardinality1() <= size
     ensures VolumeBound1() <= size
@@ -318,12 +341,14 @@ trait SetSet<T(==)> extends SetFamily<set<T>, T> {
 
   ghost function USizeBound(weight:T -> nat):(size:nat)
     ensures size == RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(weight)))
+    ensures 1 + 2*UVolumeBound() <= size
     ensures UVolumeBound() <= size && ULeafBits(weight) <= size
     ensures UCardinality() <= size && UCardinality1() <= size
     ensures UVolumeBound1() <= size
     ensures 1 <= size
   {
     var size := RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(weight)));
+    nonnegative_product_monotonic(UVolumeBound(), 2, UVolumeBound(), EntryWidth(ULeafBits(weight)));
     reveal UCardinality1();
     assert size == RepresentationSizeBound_setset(Universe(), weight);
     size
@@ -406,20 +431,27 @@ trait SetSet<T(==)> extends SetFamily<set<T>, T> {
     max_leaf_bits_bound_set(Universe(), child => MaxLeafBits_set(child, weight), bits);
   }
 
-  lemma universe_within_bound(U:SetSet<T>, context:SetContext<T>)
-    requires UniverseWithin(U)
-    ensures Cardinality() <= UCardinality() <= U.Cardinality() <= U.UCardinality()
-    ensures Cardinality1() <= UCardinality1() <= U.Cardinality1() <= U.UCardinality1()
-    ensures VolumeBound() <= UVolumeBound() <= U.VolumeBound() <= U.UVolumeBound()
-    ensures VolumeBound1() <= UVolumeBound1() <= U.VolumeBound1() <= U.UVolumeBound1()
-    ensures SizeBound(context.weight) <= USizeBound(context.weight) <= U.SizeBound(context.weight) <= U.USizeBound(context.weight)
-    ensures LeafBits(context.weight) <= ULeafBits(context.weight) <= U.LeafBits(context.weight) <= U.ULeafBits(context.weight)
+  lemma within_bound(U:SetSet<T>, context:SetContext<T>)
+    requires Within(U)
+    ensures Cardinality() <= U.Cardinality() && UCardinality() <= U.UCardinality()
+    ensures Cardinality1() <= U.Cardinality1() && UCardinality1() <= U.UCardinality1()
+    ensures VolumeBound() <= U.VolumeBound() && UVolumeBound() <= U.UVolumeBound()
+    ensures VolumeBound1() <= U.VolumeBound1() && UVolumeBound1() <= U.UVolumeBound1()
+    ensures SizeBound(context.weight) <= U.SizeBound(context.weight) && USizeBound(context.weight) <= U.USizeBound(context.weight)
+    ensures LeafBits(context.weight) <= U.LeafBits(context.weight) && ULeafBits(context.weight) <= U.ULeafBits(context.weight)
+    ensures U.Init() ==> (UCardinality() <= U.Cardinality() && UCardinality1() <= U.Cardinality1() &&
+      UVolumeBound() <= U.VolumeBound() && UVolumeBound1() <= U.VolumeBound1() &&
+      USizeBound(context.weight) <= U.SizeBound(context.weight) && ULeafBits(context.weight) <= U.LeafBits(context.weight))
   {
-    representation_subset_setset(Universe(), U.Model(), context.weight);
-    reveal UCardinality1();
-    subset_cardinality_bound_set(Universe(), U.Model());
-    max_by_monotonic(Universe(), U.Model(), item => |item|);
-    nonnegative_product_monotonic(UCardinality(), 1 + UCardinality1(), U.Cardinality(), 1 + U.Cardinality1());
+    representation_subset_setset(Model(), U.Model(), context.weight);
+    representation_subset_setset(Universe(), U.Universe(), context.weight);
+    reveal UCardinality1(), U.UCardinality1();
+    subset_cardinality_bound_set(Model(), U.Model());
+    subset_cardinality_bound_set(Universe(), U.Universe());
+    max_by_monotonic(Model(), U.Model(), item => |item|);
+    max_by_monotonic(Universe(), U.Universe(), item => |item|);
+    nonnegative_product_monotonic(Cardinality(), 1 + Cardinality1(), U.Cardinality(), 1 + U.Cardinality1());
+    nonnegative_product_monotonic(UCardinality(), 1 + UCardinality1(), U.UCardinality(), 1 + U.UCardinality1());
   }
 
   lemma u_volume_bound(count:nat, member:nat)
@@ -462,8 +494,12 @@ trait SetSetSet<T(==)> extends SetFamily<set<set<T>>, T> {
   ghost function Cardinality2():nat { MaxMemberCardinality_setset(Model()) }
   ghost function {:opaque} UCardinality2():nat { MaxMemberCardinality_setset(Universe()) }
 
-  ghost function VolumeBound():nat { Cardinality() * (1 + VolumeBound1()) }
-  ghost function UVolumeBound():nat { UCardinality() * (1 + UVolumeBound1()) }
+  ghost function VolumeBound():(volume:nat)
+    ensures Cardinality() <= volume
+  { Cardinality() * (1 + VolumeBound1()) }
+  ghost function UVolumeBound():(volume:nat)
+    ensures UCardinality() <= volume
+  { UCardinality() * (1 + UVolumeBound1()) }
   ghost function VolumeBound1():nat { Cardinality1() * (1 + Cardinality2()) }
   ghost function UVolumeBound1():nat { UCardinality1() * (1 + UCardinality2()) }
   ghost function VolumeBound2():nat { Cardinality2() }
@@ -481,6 +517,7 @@ trait SetSetSet<T(==)> extends SetFamily<set<set<T>>, T> {
 
   ghost function SizeBound(weight:T -> nat):(size:nat)
     ensures size == RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(weight)))
+    ensures 1 + 2*VolumeBound() <= size
     ensures VolumeBound() <= size && LeafBits(weight) <= size
     ensures Cardinality() <= size && Cardinality1() <= size && Cardinality2() <= size
     ensures VolumeBound1() <= size && VolumeBound2() <= size
@@ -502,12 +539,14 @@ trait SetSetSet<T(==)> extends SetFamily<set<set<T>>, T> {
 
   ghost function USizeBound(weight:T -> nat):(size:nat)
     ensures size == RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(weight)))
+    ensures 1 + 2*UVolumeBound() <= size
     ensures UVolumeBound() <= size && ULeafBits(weight) <= size
     ensures UCardinality() <= size && UCardinality1() <= size && UCardinality2() <= size
     ensures UVolumeBound1() <= size && UVolumeBound2() <= size
     ensures 1 <= size
   {
     var size := RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(weight)));
+    nonnegative_product_monotonic(UVolumeBound(), 2, UVolumeBound(), EntryWidth(ULeafBits(weight)));
     reveal UCardinality1(), UCardinality2();
     assert UCardinality2() <= UVolumeBound1();
     assert UVolumeBound1() <= UVolumeBound();
@@ -604,24 +643,33 @@ trait SetSetSet<T(==)> extends SetFamily<set<set<T>>, T> {
     max_leaf_bits_bound_set(Universe(), child => MaxLeafBits_setset(child, weight), bits);
   }
 
-  lemma universe_within_bound(U:SetSetSet<T>, context:SetContext<T>)
-    requires UniverseWithin(U)
-    ensures Cardinality() <= UCardinality() <= U.Cardinality() <= U.UCardinality()
-    ensures Cardinality1() <= UCardinality1() <= U.Cardinality1() <= U.UCardinality1()
-    ensures Cardinality2() <= UCardinality2() <= U.Cardinality2() <= U.UCardinality2()
-    ensures VolumeBound() <= UVolumeBound() <= U.VolumeBound() <= U.UVolumeBound()
-    ensures VolumeBound1() <= UVolumeBound1() <= U.VolumeBound1() <= U.UVolumeBound1()
-    ensures VolumeBound2() <= UVolumeBound2() <= U.VolumeBound2() <= U.UVolumeBound2()
-    ensures SizeBound(context.weight) <= USizeBound(context.weight) <= U.SizeBound(context.weight) <= U.USizeBound(context.weight)
-    ensures LeafBits(context.weight) <= ULeafBits(context.weight) <= U.LeafBits(context.weight) <= U.ULeafBits(context.weight)
+  lemma within_bound(U:SetSetSet<T>, context:SetContext<T>)
+    requires Within(U)
+    ensures Cardinality() <= U.Cardinality() && UCardinality() <= U.UCardinality()
+    ensures Cardinality1() <= U.Cardinality1() && UCardinality1() <= U.UCardinality1()
+    ensures Cardinality2() <= U.Cardinality2() && UCardinality2() <= U.UCardinality2()
+    ensures VolumeBound() <= U.VolumeBound() && UVolumeBound() <= U.UVolumeBound()
+    ensures VolumeBound1() <= U.VolumeBound1() && UVolumeBound1() <= U.UVolumeBound1()
+    ensures VolumeBound2() <= U.VolumeBound2() && UVolumeBound2() <= U.UVolumeBound2()
+    ensures SizeBound(context.weight) <= U.SizeBound(context.weight) && USizeBound(context.weight) <= U.USizeBound(context.weight)
+    ensures LeafBits(context.weight) <= U.LeafBits(context.weight) && ULeafBits(context.weight) <= U.ULeafBits(context.weight)
+    ensures U.Init() ==> (UCardinality() <= U.Cardinality() && UCardinality1() <= U.Cardinality1() && UCardinality2() <= U.Cardinality2() &&
+      UVolumeBound() <= U.VolumeBound() && UVolumeBound1() <= U.VolumeBound1() && UVolumeBound2() <= U.VolumeBound2() &&
+      USizeBound(context.weight) <= U.SizeBound(context.weight) && ULeafBits(context.weight) <= U.LeafBits(context.weight))
   {
-    representation_subset_setsetset(Universe(), U.Model(), context.weight);
-    reveal UCardinality1(), UCardinality2();
-    subset_cardinality_bound_set(Universe(), U.Model());
-    max_by_monotonic(Universe(), U.Model(), item => |item|);
-    max_by_monotonic(Universe(), U.Model(), item => MaxCardinality_set(item));
-    nonnegative_product_monotonic(UCardinality1(), 1 + UCardinality2(), U.Cardinality1(), 1 + U.Cardinality2());
-    nonnegative_product_monotonic(UCardinality(), 1 + UVolumeBound1(), U.Cardinality(), 1 + U.VolumeBound1());
+    representation_subset_setsetset(Model(), U.Model(), context.weight);
+    representation_subset_setsetset(Universe(), U.Universe(), context.weight);
+    reveal UCardinality1(), UCardinality2(), U.UCardinality1(), U.UCardinality2();
+    subset_cardinality_bound_set(Model(), U.Model());
+    subset_cardinality_bound_set(Universe(), U.Universe());
+    max_by_monotonic(Model(), U.Model(), item => |item|);
+    max_by_monotonic(Universe(), U.Universe(), item => |item|);
+    max_by_monotonic(Model(), U.Model(), item => MaxCardinality_set(item));
+    max_by_monotonic(Universe(), U.Universe(), item => MaxCardinality_set(item));
+    nonnegative_product_monotonic(Cardinality1(), 1 + Cardinality2(), U.Cardinality1(), 1 + U.Cardinality2());
+    nonnegative_product_monotonic(Cardinality(), 1 + VolumeBound1(), U.Cardinality(), 1 + U.VolumeBound1());
+    nonnegative_product_monotonic(UCardinality1(), 1 + UCardinality2(), U.UCardinality1(), 1 + U.UCardinality2());
+    nonnegative_product_monotonic(UCardinality(), 1 + UVolumeBound1(), U.UCardinality(), 1 + U.UVolumeBound1());
   }
 
   lemma u_volume_bound(count:nat, members:nat, leaves:nat)

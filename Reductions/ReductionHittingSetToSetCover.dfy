@@ -18,14 +18,14 @@ ghost function HittingSetToSetCover<T>(instance:HittingSetModel<T>) : (r:SetCove
   requires HittingSetValidInstance(instance)
   ensures SetCoverValidInstance(r)
   ensures {} !in instance.sets ==> r == SetSystemModel(instance.sets,
-    (set u | u in instance.universe :: (set s | s in instance.sets && u in s)), instance.k)
+    (set u | u in instance.universe :: IncidentSets(instance.sets, u)), instance.k)
 {
   var U, S := instance.universe, instance.sets;
   if {} in S then
     SetSystemModel(S, (set s | s in S :: {s}), 0) // The empty source set has no hitting set.
   else
     incidence_covers_setset(U, S);
-    SetSystemModel(S, (set u | u in U :: (set s | s in S && u in s)), instance.k)
+    SetSystemModel(S, (set u | u in U :: IncidentSets(S, u)), instance.k)
 }
 
 lemma hitting_set_to_set_cover_correct<T(!new)>(instance:HittingSetModel<T>)
@@ -43,22 +43,22 @@ ghost function IncidentSets<T>(S:set<set<T>>, element:T) : (incidence:set<set<T>
 lemma incidence_covers_setset<T>(U:set<T>, S:set<set<T>>)
   requires SetSystemMembersWithinUniverse(U, S)
   requires {} !in S
-  ensures IsCover(S, set u | u in U :: (set s | s in S && u in s))
+  ensures IsCover(S, set u | u in U :: IncidentSets(S, u))
 {
-  var incidences := set u | u in U :: (set s | s in S && u in s);
+  var incidences := set u | u in U :: IncidentSets(S, u);
   forall s | s in S
     ensures exists incidence | incidence in incidences :: s in incidence
   {
     assert s != {};
     var u :| u in s;
     assert u in U;
-    var incidence := set member | member in S && u in member;
+    var incidence := IncidentSets(S, u);
     assert s in incidence && incidence in incidences;
   }
 }
 
 lemma incidence_cardinality_bound_setsetset<T>(S:set<set<T>>, C:set<T>, CS:set<set<set<T>>>)
-  requires CS == (set x | x in C :: (set s | s in S && x in s))
+  requires CS == (set x | x in C :: IncidentSets(S, x))
   ensures |CS| <= |C|
   decreases |C|
 {
@@ -67,10 +67,10 @@ lemma incidence_cardinality_bound_setsetset<T>(S:set<set<T>>, C:set<T>, CS:set<s
   } else {
     var x :| x in C;
     var rest := C - {x};
-    var restIncidences := set y | y in rest :: (set s | s in S && y in s);
+    var restIncidences := set y | y in rest :: IncidentSets(S, y);
     incidence_cardinality_bound_setsetset(S, rest, restIncidences);
     assert C == rest + {x};
-    assert CS == restIncidences + {(set s | s in S && x in s)};
+    assert CS == restIncidences + {IncidentSets(S, x)};
   }
 }
 
@@ -83,14 +83,14 @@ lemma hitting_set_to_set_cover_forward<T>(instance:HittingSetModel<T>)
     var C :| C <= U && HittingSetCertificate(instance, C);
     assert {} !in S;
     var target := HittingSetToSetCover(instance);
-    var CS := set x | x in C :: (set s | s in S && x in s);
+    var CS := set x | x in C :: IncidentSets(S, x);
 
     forall s | s in target.universe
       ensures exists incidence | incidence in CS :: s in incidence
     {
       assert C * s != {};
       var x :| x in C * s;
-      var incidence := set member | member in S && x in member;
+      var incidence := IncidentSets(S, x);
       assert s in incidence && incidence in CS;
     }
     incidence_cardinality_bound_setsetset(S, C, CS);
@@ -154,8 +154,6 @@ lemma hitting_set_to_set_cover_backward<T(!new)>(instance:HittingSetModel<T>)
         ensures exists u | u in U :: IncidentSets(S, u) == incidence
       {
         assert incidence in target.sets;
-        var u :| u in U && (set member | member in S && u in member) == incidence;
-        assert IncidentSets(S, u) == incidence;
       }
       var C := incidence_representatives(U, S, CS);
       forall s | s in S

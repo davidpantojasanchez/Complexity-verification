@@ -36,7 +36,7 @@ method TransformHittingSetToSetCover_simple<T(==)>(instance:HittingSetModel<T>) 
   while (U' != {})
     decreases |U'|
     invariant U' <= U
-    invariant SS == (set u | u in (U - U') :: (set s | s in S && u in s))
+    invariant SS == (set u | u in (U - U') :: IncidentSets(S, u))
     invariant counter <= |S|*|U| + |U| + 1 + (|U| - |U'|)*(BudgetBuildIncidenceSet_simple(U, S, k) + 1)
   {
     counter := counter + 1;
@@ -44,21 +44,6 @@ method TransformHittingSetToSetCover_simple<T(==)>(instance:HittingSetModel<T>) 
   }
   counter := counter + 1;
   difference_empty_set(U, U');
-
-  ghost var target := HittingSetToSetCover(instance);
-  assert SS == target.sets by {
-    forall incidence | incidence in SS
-      ensures incidence in target.sets
-    {
-      var u :| u in U && (set s | s in S && u in s) == incidence;
-    }
-    forall incidence | incidence in target.sets
-      ensures incidence in SS
-    {
-      var u :| u in U && (set s | s in S && u in s) == incidence;
-    }
-  }
-  
   return SetSystemModel(S, SS, k), counter;
 }
 
@@ -69,10 +54,10 @@ method BuildIncidenceSet_simple<T(==)>(U:set<T>, S:set<set<T>>, k:nat, U':set<T>
 requires U' != {}
 requires SetSystemMembersWithinUniverse(U, S)
 requires U' <= U
-requires SS == (set u | u in (U - U') :: (set s | s in S && u in s))
+requires SS == (set u | u in (U - U') :: IncidentSets(S, u))
 ensures |U''| == |U'| - 1
 ensures U'' <= U
-ensures SS' == (set u | u in (U - U'') :: (set s | s in S && u in s))
+ensures SS' == (set u | u in (U - U'') :: IncidentSets(S, u))
 ensures counter <= counter_in + BudgetBuildIncidenceSet_simple(U, S, k)
 {
   counter := counter_in;
@@ -87,7 +72,7 @@ ensures counter <= counter_in + BudgetBuildIncidenceSet_simple(U, S, k)
   while (S' != {})
     decreases |S'|
     invariant S' <= S
-    invariant sets_in_S_that_contain_u == (set s | s in (S - S') && u in s)
+    invariant sets_in_S_that_contain_u == IncidentSets(S - S', u)
     invariant counter <= counter_in + |S| + |U| + 1 + (|S| - |S'|)*(BudgetAddIncidentSourceSet_simple(U, S, k) + 1)
   {
     counter := counter + 1;
@@ -97,23 +82,19 @@ ensures counter <= counter_in + BudgetBuildIncidenceSet_simple(U, S, k)
   SS' := SS + {sets_in_S_that_contain_u};
   counter := counter + |S|*|U|*|U|;
 
-  calc <= {
-    counter;
-    counter_in + |S| + |U| + 2 + |S|*(BudgetAddIncidentSourceSet_simple(U, S, k) + 1) + |S|*|U|*|U|;
-    counter_in + 3*|S|*|S|*|U| + |S|*|U|*|U| + 2*|S|*|U| + 3*|S| + |U| + 2;
-    counter_in + BudgetBuildIncidenceSet_simple(U, S, k);
-  }
-  assert SS' == (set v | v in (U - U'') :: (set s | s in S && v in s)) by {
-  calc {
+  assert |S'| == 0;
+  build_incidence_budget_simple(|S|, |U|);
+  assert SS' == (set v | v in (U - U'') :: IncidentSets(S, v)) by {
+    calc {
       SS';
-      (set v | v in (U - U') :: (set s | s in S && v in s)) + {sets_in_S_that_contain_u};
-      (set v | v in (U - U') :: (set s | s in S && v in s)) + {(set s | s in (S - S') && u in s)};
-       {assert (S - S') == S;}
-      (set v | v in (U - U') + {u} :: (set s | s in S && v in s));
+      (set v | v in (U - U') :: IncidentSets(S, v)) + {sets_in_S_that_contain_u};
+      (set v | v in (U - U') :: IncidentSets(S, v)) + {IncidentSets(S - S', u)};
+      {assert (S - S') == S;}
+      (set v | v in (U - U') + {u} :: IncidentSets(S, v));
       {assert (U - U'') == (U - U') + {u};}
-      (set v | v in (U - U'') :: (set s | s in S && v in s));
-    }  }
-  
+      (set v | v in (U - U'') :: IncidentSets(S, v));
+    }
+  }
 }
 
 
@@ -123,10 +104,10 @@ method AddIncidentSourceSet_simple<T(==)>(U:set<T>, S:set<set<T>>, k:nat, S':set
 requires S' != {}
 requires SetSystemMembersWithinUniverse(U, S)
 requires S' <= S
-requires sets_in_S_that_contain_u == (set s | s in (S - S') && u in s)
+requires sets_in_S_that_contain_u == IncidentSets(S - S', u)
 ensures |S''| == |S'| - 1
 ensures S'' <= S
-ensures sets_in_S_that_contain_u' == (set s | s in (S - S'') && u in s)
+ensures sets_in_S_that_contain_u' == IncidentSets(S - S'', u)
 ensures counter <= counter_in + BudgetAddIncidentSourceSet_simple(U, S, k)
 {
   counter := counter_in;
@@ -145,6 +126,7 @@ ensures counter <= counter_in + BudgetAddIncidentSourceSet_simple(U, S, k)
     sets_in_S_that_contain_u' := sets_in_S_that_contain_u + {s};
     counter := counter + |S|*|U|;
   }
+  assert 0 <= |S|*|U|;
 }
 
 
@@ -171,6 +153,10 @@ ensures counter == counter_in + CostAddSingletonSourceSet_simple(U, S, k)
   counter := counter + |S|*|U|;
 }
 
+
+lemma build_incidence_budget_simple(s:nat, u:nat)
+  ensures s + u + 2 + s*(3*s*u + 2*u + 2) + s*u*u <= 3*s*s*u + 2*s*u*u + 4*s*u + 3*s + u + 2
+{}
 
 ghost function BudgetAddIncidentSourceSet_simple<T>(U:set<T>, S:set<set<T>>, k:nat) : (o:nat)
 {

@@ -23,6 +23,19 @@ class ConcreteMap<K(==), V(==)> extends Map<K, V> {
   function ExecutableModel():map<K, V> { entries }
   ghost function Universe():map<K, V> { universe }
 
+  method Equal(other:Map<K, V>, ghost counter_in:nat, ghost context:MapContext<K,V>)
+      returns (equal:bool, ghost counter_out:nat)
+    requires Valid() && other.Valid()
+    ensures equal == (Model() == other.Model())
+    ensures counter_out == counter_in + Cost(CombinedTraversalWork(other), context,
+      other.Size(context.keyWeight, context.valueWeight))
+  {
+    reveal Model(), other.Model();
+    equal := entries == other.ExecutableModel();
+    counter_out := counter_in + Cost(CombinedTraversalWork(other), context,
+      other.Size(context.keyWeight, context.valueWeight));
+  }
+
   method Get(key:K, ghost counter_in:nat, ghost context:MapContext<K,V>)
       returns (value:V, ghost counter_out:nat)
     requires Valid()
@@ -175,6 +188,19 @@ class ConcreteMap_Map_T<K(==), V(==), R(==)> extends Map_Map_T<K, V, R> {
 
   function ExecutableModel():map<map<K, V>, R> { entries }
   ghost function Universe():map<map<K, V>, R> { universe }
+
+  method Equal(other:Map_Map_T<K, V, R>, ghost counter_in:nat, ghost context:NestedMapContext<K,V,R>)
+      returns (equal:bool, ghost counter_out:nat)
+    requires Valid() && other.Valid()
+    ensures equal == (Model() == other.Model())
+    ensures counter_out == counter_in + Cost(CombinedTraversalWork(other), context,
+      other.Size(context.keyWeight, context.innerValueWeight, context.valueWeight))
+  {
+    reveal Model(), other.Model();
+    equal := entries == other.ExecutableModel();
+    counter_out := counter_in + Cost(CombinedTraversalWork(other), context,
+      other.Size(context.keyWeight, context.innerValueWeight, context.valueWeight));
+  }
 
   method Get(key:Map<K, V>, ghost counter_in:nat, ghost context:NestedMapContext<K,V,R>)
       returns (value:R, ghost counter_out:nat)
@@ -391,6 +417,19 @@ class ConcreteMap_Set_T<K(==), V(==)> extends Map_Set_T<K, V> {
   function ExecutableModel():map<set<K>, V> { entries }
   ghost function Universe():map<set<K>, V> { universe }
 
+  method Equal(other:Map_Set_T<K, V>, ghost counter_in:nat, ghost context:MapContext<K,V>)
+      returns (equal:bool, ghost counter_out:nat)
+    requires Valid() && other.Valid()
+    ensures equal == (Model() == other.Model())
+    ensures counter_out == counter_in + Cost(CombinedTraversalWork(other), context,
+      other.Size(context.keyWeight, context.valueWeight))
+  {
+    reveal Model(), other.Model();
+    equal := entries == other.ExecutableModel();
+    counter_out := counter_in + Cost(CombinedTraversalWork(other), context,
+      other.Size(context.keyWeight, context.valueWeight));
+  }
+
   method Get(key:Set<K>, ghost counter_in:nat, ghost context:MapContext<K,V>) returns (value:V, ghost counter_out:nat)
     requires Valid()
     requires key.Model() in Model().Keys
@@ -574,6 +613,19 @@ class ConcreteMap_MapSet_T<K(==), V(==), R(==)> extends Map_MapSet_T<K, V, R> {
 
   function ExecutableModel():map<map<set<K>, V>, R> { entries }
   ghost function Universe():map<map<set<K>, V>, R> { universe }
+
+  method Equal(other:Map_MapSet_T<K, V, R>, ghost counter_in:nat, ghost context:NestedMapContext<K,V,R>)
+      returns (equal:bool, ghost counter_out:nat)
+    requires Valid() && other.Valid()
+    ensures equal == (Model() == other.Model())
+    ensures counter_out == counter_in + Cost(CombinedTraversalWork(other), context,
+      other.Size(context.keyWeight, context.innerValueWeight, context.valueWeight))
+  {
+    reveal Model(), other.Model();
+    equal := entries == other.ExecutableModel();
+    counter_out := counter_in + Cost(CombinedTraversalWork(other), context,
+      other.Size(context.keyWeight, context.innerValueWeight, context.valueWeight));
+  }
 
   method Get(key:Map_Set_T<K, V>, ghost counter_in:nat, ghost context:NestedMapContext<K,V,R>) returns (value:R, ghost counter_out:nat)
     requires Valid()

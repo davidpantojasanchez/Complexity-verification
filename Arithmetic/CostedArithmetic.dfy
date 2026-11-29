@@ -100,7 +100,15 @@ ghost function CostCompareNatToRational(value:nat, total:nat, threshold:Rational
 
 ghost function {:opaque} BudgetNatArithmetic(maximum:nat):(budget:nat)
   ensures budget == 1+2*NatBits(maximum)+NatBits(maximum)*NatBits(maximum)
-{ 1 + 2*NatBits(maximum) + NatBits(maximum)*NatBits(maximum) }
+  ensures forall left:nat, right:nat | left <= maximum && right <= maximum :: CostAddNat(left, right) <= budget
+  ensures forall left:nat, right:nat | left <= maximum && right <= maximum :: CostSubtractNat(left, right) <= budget
+  ensures forall left:nat, right:nat | left <= maximum && right <= maximum :: CostMultiplyNat(left, right) <= budget
+  ensures forall left:nat, right:nat | left <= maximum && right <= maximum :: CostLessEqualNat(left, right) <= budget
+{
+  var bound := 1 + 2*NatBits(maximum) + NatBits(maximum)*NatBits(maximum);
+  nat_arithmetic_uniform_bound(maximum, bound);
+  bound
+}
 
 // Independent length bounds for populations and the stored threshold fields.
 lemma {:induction false} cost_compare_nat_to_rational_bound(
@@ -128,15 +136,21 @@ lemma {:induction false} cost_compare_nat_to_rational_bound(
   }
 }
 
-lemma nat_arithmetic_within_budget(left:nat, right:nat, maximum:nat)
-  requires left <= maximum && right <= maximum
-  ensures CostAddNat(left, right) <= BudgetNatArithmetic(maximum)
-  ensures CostSubtractNat(left, right) <= BudgetNatArithmetic(maximum)
-  ensures CostMultiplyNat(left, right) <= BudgetNatArithmetic(maximum)
-  ensures CostLessEqualNat(left, right) <= BudgetNatArithmetic(maximum)
+lemma nat_arithmetic_uniform_bound(maximum:nat, bound:nat)
+  requires bound == 1 + 2*NatBits(maximum) + NatBits(maximum)*NatBits(maximum)
+  ensures forall left:nat, right:nat | left <= maximum && right <= maximum :: CostAddNat(left, right) <= bound
+  ensures forall left:nat, right:nat | left <= maximum && right <= maximum :: CostSubtractNat(left, right) <= bound
+  ensures forall left:nat, right:nat | left <= maximum && right <= maximum :: CostMultiplyNat(left, right) <= bound
+  ensures forall left:nat, right:nat | left <= maximum && right <= maximum :: CostLessEqualNat(left, right) <= bound
 {
-  nat_bits_monotonic(left, maximum);
-  nat_bits_monotonic(right, maximum);
-  nonnegative_product_monotonic(NatBits(left), NatBits(right),
-    NatBits(maximum), NatBits(maximum));
+  forall left:nat, right:nat | left <= maximum && right <= maximum
+    ensures CostAddNat(left, right) <= bound
+    ensures CostSubtractNat(left, right) <= bound
+    ensures CostMultiplyNat(left, right) <= bound
+    ensures CostLessEqualNat(left, right) <= bound
+  {
+    nat_bits_monotonic(left, maximum);
+    nat_bits_monotonic(right, maximum);
+    nonnegative_product_monotonic(NatBits(left), NatBits(right), NatBits(maximum), NatBits(maximum));
+  }
 }

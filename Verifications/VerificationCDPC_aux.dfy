@@ -109,7 +109,7 @@ method {:isolate_assertions} CheckPrivateSafe<Q(!new)>(
     decreases remaining.Cardinality()
     invariant empty == (remaining.Model() == {})
     // Representation
-    invariant remaining.UniverseWithin(privateQuestions)
+    invariant remaining.Within(privateQuestions)
     // State
     invariant accepted ==
       (forall question | question in
@@ -125,7 +125,7 @@ method {:isolate_assertions} CheckPrivateSafe<Q(!new)>(
       baseBudget, stepBudget,
       privateQuestions.Cardinality() - remaining.Cardinality())
   {
-    remaining.universe_within_bound(privateQuestions, context);
+    remaining.within_bound(privateQuestions, context);
     ghost var iterationCounter := counter;
     ghost var previousRemaining := remaining;
     var question:Q;
@@ -218,7 +218,7 @@ method {:isolate_assertions} FilterCandidateMap<Q(!new)>(
   requires weight(question) <= n
   // Representation out
   ensures filtered.Valid()
-  ensures filtered.UniverseWithin(candidates)
+  ensures filtered.Within(candidates)
   // State out
   ensures filtered.Keys() ==
     FilterCandidates(candidates.Keys(), question, answer)
@@ -244,8 +244,8 @@ method {:isolate_assertions} FilterCandidateMap<Q(!new)>(
     decreases remaining.Cardinality()
     invariant empty == (remaining.Model() == map[])
     // Representation
-    invariant remaining.UniverseWithin(candidates)
-    invariant filtered.UniverseWithin(candidates)
+    invariant remaining.Within(candidates)
+    invariant filtered.Within(candidates)
     // State
     invariant filtered.Keys() ==
       FilterCandidates(candidates.Keys() - remaining.Keys(), question, answer) +
@@ -261,7 +261,7 @@ method {:isolate_assertions} FilterCandidateMap<Q(!new)>(
   }
   assert remaining.Cardinality() == 0;
   assert counter <= counter_in + LinearLoopBudget(baseBudget, stepBudget, candidates.Cardinality());
-  filtered.universe_within_bound(candidates, context);
+  filtered.within_bound(candidates, context);
   linear_loop_budget_bound(
     baseBudget, stepBudget, candidates.Cardinality(), n);
 }
@@ -282,8 +282,8 @@ method {:isolate_assertions} FilterCandidateMapLoop<Q(!new)>(
   requires candidates.SizeBound(weight, BoolBits, BoolBits) <= n
   requires weight(question) <= n
   // Representation in
-  requires remaining_in.UniverseWithin(candidates)
-  requires filtered_in.UniverseWithin(candidates)
+  requires remaining_in.Within(candidates)
+  requires filtered_in.Within(candidates)
   // State in
   requires filtered_in.Keys() ==
     FilterCandidates(candidates.Keys() - remaining_in.Keys(), question, answer) +
@@ -292,8 +292,8 @@ method {:isolate_assertions} FilterCandidateMapLoop<Q(!new)>(
   ensures remaining.Cardinality() == remaining_in.Cardinality() - 1
   ensures empty == (remaining.Model() == map[])
   // Representation out
-  ensures remaining.UniverseWithin(candidates)
-  ensures filtered.UniverseWithin(candidates)
+  ensures remaining.Within(candidates)
+  ensures filtered.Within(candidates)
   // State out
   ensures filtered.Keys() ==
     FilterCandidates(candidates.Keys() - remaining.Keys(), question, answer) +
@@ -304,8 +304,8 @@ method {:isolate_assertions} FilterCandidateMapLoop<Q(!new)>(
 {
   ghost var context := BitNestedMapCost(weight, BoolBits, BoolBits, n);
   ghost var keyContext := NestedMapKeyContext(context);
-  remaining_in.universe_within_bound(candidates, context);
-  filtered_in.universe_within_bound(candidates, context);
+  remaining_in.within_bound(candidates, context);
+  filtered_in.within_bound(candidates, context);
   remaining := remaining_in;
   filtered := filtered_in;
   var candidate:Map<Q, bool>;
@@ -382,8 +382,8 @@ method {:isolate_assertions} ComputeMultiplicitySum<Q(!new)>(
   ghost var stepBudget := 7*primitiveBudget;
   assert counter <= counter_in + baseBudget;
   linear_loop_budget_zero(baseBudget, stepBudget);
-  remaining.universe_within_bound(candidates, context);
-  assert remaining.UniverseWithin(candidates);
+  remaining.within_bound(candidates, context);
+  assert remaining.Within(candidates);
   assert candidates.Keys() - remaining.Keys() == {};
   assert MultiplicitySum(
     candidates.Keys() - remaining.Keys(), multiplicity.Model(), sum);
@@ -395,7 +395,7 @@ method {:isolate_assertions} ComputeMultiplicitySum<Q(!new)>(
     invariant empty == (remaining.Model() == map[])
     // Representation
     invariant remaining.USizeBound(weight, BoolBits, BoolBits) <= n
-    invariant remaining.UniverseWithin(candidates)
+    invariant remaining.Within(candidates)
     invariant remaining.Keys() <= candidates.Keys()
     invariant candidates.Keys() <= multiplicity.Keys()
     // State
@@ -412,7 +412,7 @@ method {:isolate_assertions} ComputeMultiplicitySum<Q(!new)>(
       baseBudget, stepBudget,
       processed)
   {
-    remaining.universe_within_bound(candidates, context);
+    remaining.within_bound(candidates, context);
     ghost var iterationCounter := counter;
     ghost var previousRemaining := remaining;
     ghost var previousSum := sum;
@@ -508,7 +508,7 @@ method {:isolate_assertions} ComputeFitSum<Q(!new)>(
     invariant empty == (remaining.Model() == map[])
     // Representation
     invariant remaining.USizeBound(weight, BoolBits, BoolBits) <= n
-    invariant remaining.UniverseWithin(candidates)
+    invariant remaining.Within(candidates)
     invariant remaining.Keys() <= candidates.Keys()
     invariant candidates.Keys() <= fitness.Keys()
     invariant candidates.Keys() <= multiplicity.Keys()
@@ -529,7 +529,7 @@ method {:isolate_assertions} ComputeFitSum<Q(!new)>(
       baseBudget, stepBudget,
       processed)
   {
-    remaining.universe_within_bound(candidates, context);
+    remaining.within_bound(candidates, context);
     ghost var iterationCounter := counter;
     ghost var previousRemaining := remaining;
     ghost var previousSum := sum;
@@ -634,7 +634,7 @@ method {:isolate_assertions} ComputePrivateSum<Q(!new)>(
     invariant empty == (remaining.Model() == map[])
     // Representation
     invariant remaining.USizeBound(weight, BoolBits, BoolBits) <= n
-    invariant remaining.UniverseWithin(candidates)
+    invariant remaining.Within(candidates)
     invariant remaining.Keys() <= candidates.Keys()
     invariant candidates.Keys() <= multiplicity.Keys()
     // State
@@ -654,7 +654,7 @@ method {:isolate_assertions} ComputePrivateSum<Q(!new)>(
       baseBudget, stepBudget,
       processed)
   {
-    remaining.universe_within_bound(candidates, context);
+    remaining.within_bound(candidates, context);
     ghost var iterationCounter := counter;
     ghost var previousRemaining := remaining;
     ghost var previousSum := sum;

@@ -123,38 +123,24 @@ lemma budget_transform_set_cover_to_cdpc_input_bound<T(!new)>(instance:SetSystem
   polynomial_size_substitution(input, n+bits, BudgetTransformSetCoverToCDPCPhase(n, bits), 12, 4, 2000000, 14);
 }
 
-lemma {:isolate_assertions} cdpc_construction_output_input_bound<T(!new)>(
-    instance:SetSystemInstance<T>, r:CDPCSetInstance<T>, weight:T -> nat)
+lemma cdpc_construction_output_input_bound<T(!new)>(
+    instance:SetSystemInstance<T>, r:CDPCSetInstance<T>, weight:T -> nat, n:nat, bits:nat)
   requires instance.universe.Init() && instance.sets.Init()
-  requires SetCoverValidInstance(instance.Model())
-  requires CDPCConstructionOutputBounds(r, instance.universe.Cardinality()+instance.sets.Cardinality()+1, instance.sets.Model()+{{}})
+  requires n == instance.universe.Cardinality()+instance.sets.Cardinality()+1
+  requires bits == CDPCConstructionLeafBound(instance.universe, instance.sets, instance.k, weight)
+  requires r.questions.SizeBound(weight) <= CDPCConstructionSizeBound(n, bits)
+  requires r.privateQuestions.SizeBound(weight) <= CDPCConstructionSizeBound(n, bits)
+  requires r.fitness.SizeBound(weight, BoolBits, BoolBits) <= CDPCConstructionSizeBound(n, bits)
+  requires r.multiplicity.SizeBound(weight, BoolBits, NatBits) <= CDPCConstructionSizeBound(n, bits)
+  requires CDPCThresholdsBits(r.thresholds) <= 8*bits
   ensures r.Size(weight) <= BudgetSetCoverToCDPCOutputSize(instance.Size(weight))
 {
-  var U:Set<T>, S:SetSet<T>, k := instance.universe, instance.sets, instance.k;
-  var n := U.Cardinality()+S.Cardinality()+1;
-  var bits := CDPCConstructionLeafBound(U, S, k, weight);
-  var source := S.Model()+{{}};
-  forall question | question in source
-    ensures |question| <= n
-    ensures forall value | value in question :: weight(value) <= bits
-  {
-    if question in S.Model() {
-      subset_cardinality_bound_set(question, U.Model());
-      representation_member_setset(S.Model(), weight, question);
-      forall value | value in question
-        ensures weight(value) <= bits
-      { max_leaf_bits_member_set(question, weight, value); }
-    }
-  }
-  assert CDPCConstructionOutputBounds(r, n, source);
-  assert NatBits(CDPCConstructionValueBound(n)) <= bits;
-  assert forall question | question in source :: |question| <= n;
-  assert forall question | question in source :: forall value | value in question :: weight(value) <= bits;
-  cdpc_construction_output_size_bound(r, n, bits, source, weight);
+  var m := n+bits;
+  cdpc_construction_size_bound_polynomial(n, bits);
+  polynomial_degree_weaken(m, 5+8*bits, 13, 1, 4);
+  polynomial_degree_weaken(m, r.Size(weight), 45, 4, 5);
   cdpc_construction_scale_polynomial(instance, weight);
-  var input := instance.Size(weight);
-  var output := r.Size(weight);
-  polynomial_size_substitution(input, n+bits, output, 12, 4, 64, 5);
+  polynomial_size_substitution(instance.Size(weight), m, r.Size(weight), 12, 4, 64, 5);
 }
 
 
@@ -288,10 +274,22 @@ lemma cdpc_construction_budget_polynomial(n:nat, bits:nat)
   reveal BudgetNontrivialCase(), BudgetCandidateStep();
   polynomial_product_bound(m, n, BudgetQuestionStep(n,bits), 1, 100000, 1, 12);
   polynomial_sum_bound(m, 12*primitiveBudget, n*BudgetQuestionStep(n,bits), 240000, 100000, 12, 13, 13);
-  polynomial_product_bound(m, 2*n, BudgetCandidateStep(n,bits), 2, 340000, 1, 13);
-  polynomial_product_bound(m, 24+5*n, primitiveBudget, 29, 20000, 1, 12);
-  polynomial_sum_bound(m, (24+5*n)*primitiveBudget, 2*n*BudgetCandidateStep(n,bits), 580000, 680000, 13, 14, 14);
-  polynomial_sum_bound(m, 14*primitiveBudget, BudgetNontrivialCase(n,bits), 280000, 1260000, 12, 14, 14);
+  polynomial_product_bound(m, n, BudgetCandidateStep(n,bits), 1, 340000, 1, 13);
+  polynomial_product_bound(m, 23+11*n, primitiveBudget, 34, 20000, 1, 12);
+  polynomial_sum_bound(m, (23+11*n)*primitiveBudget, n*BudgetCandidateStep(n,bits), 680000, 340000, 13, 14, 14);
+  polynomial_sum_bound(m, 14*primitiveBudget, BudgetNontrivialCase(n,bits), 280000, 1020000, 12, 14, 14);
+}
+
+lemma cdpc_construction_size_bound_polynomial(n:nat, bits:nat)
+  ensures CDPCConstructionSizeBound(n, bits) <= 8*NatPower(n+bits+1, 4)
+{
+  var m := n+bits;
+  reveal CDPCConstructionSizeBound();
+  polynomial_product_bound(m, n+1, n+1, 1, 1, 1, 1);
+  polynomial_product_bound(m, n+1, 1+(n+1)*(1+n), 1, 2, 1, 2);
+  assert CDPCConstructionVolumeBound(n) <= 2*NatPower(m+1, 3);
+  representation_size_bound_polynomial(CDPCConstructionVolumeBound(n), MapEntryWidth(bits+1), m, 2, 3, 3);
+  polynomial_degree_weaken(m, bits, 1, 1, 4);
 }
 
 lemma cdpc_construction_primitive_polynomial(n:nat, bits:nat)
@@ -299,14 +297,9 @@ lemma cdpc_construction_primitive_polynomial(n:nat, bits:nat)
   ensures BudgetCDPCConstructionPrimitive(n, bits) <= 20000*NatPower(n+bits+1, 12)
 {
   var m := n+bits;
-  reveal BudgetCDPCConstructionPrimitive(), CDPCConstructionSizeBound();
-  polynomial_product_bound(m, n+1, n+1, 1, 1, 1, 1);
-  polynomial_product_bound(m, n+1, 1+(n+1)*(1+n), 1, 2, 1, 2);
-  assert CDPCConstructionVolumeBound(n) <= 2*NatPower(m+1, 3);
-  representation_size_bound_polynomial(CDPCConstructionVolumeBound(n), MapEntryWidth(bits+1), m, 2, 3, 3);
-  polynomial_degree_weaken(m, bits, 1, 1, 4);
+  reveal BudgetCDPCConstructionPrimitive();
+  cdpc_construction_size_bound_polynomial(n, bits);
   var size := CDPCConstructionSizeBound(n, bits);
-  assert size <= 8*NatPower(m+1, 4);
   var representation := CostRepresentation(2*size+1, size, size);
   cost_representation_polynomial(2*size+1, size, size, size, 3, 1);
   polynomial_size_substitution(m, size, representation, 8, 4, 12, 3);
@@ -321,105 +314,6 @@ lemma cdpc_construction_primitive_polynomial(n:nat, bits:nat)
   polynomial_sum_bound(m, representation+arithmetic, 2*bits+1, 8752, 3, 12, 1, 12);
   assert BudgetCDPCConstructionPrimitive(n, bits) == representation+arithmetic+(2*bits+1);
   nat_multiplication_monotonic(NatPower(m+1, 12), 8755, 20000);
-}
-
-lemma cdpc_construction_output_size_bound<T(!new)>(r:CDPCSetInstance<T>, n:nat, bits:nat, source:set<set<T>>, weight:T -> nat)
-  requires 1 <= n && NatBits(CDPCConstructionValueBound(n)) <= bits
-  requires CDPCConstructionOutputBounds(r, n, source)
-  requires forall question | question in source :: |question| <= n
-  requires forall question | question in source :: forall value | value in question :: weight(value) <= bits
-  ensures r.Size(weight) <= 64*NatPower(n+bits+1, 5)
-{
-  var m := n+bits;
-  cdpc_construction_bits_bound(r, n, source);
-  cdpc_construction_question_family_size_bound(r.questions.Model(), weight, m);
-  cdpc_construction_question_family_size_bound(r.privateQuestions.Model(), weight, m);
-  polynomial_degree_weaken(m, r.questions.Size(weight), 4, 3, 5);
-  polynomial_degree_weaken(m, r.privateQuestions.Size(weight), 4, 3, 5);
-  polynomial_degree_weaken(m, m, 1, 1, 4);
-  forall candidate | candidate in r.fitness.Model()
-    ensures |candidate| <= m && BoolBits(r.fitness.Model()[candidate]) <= 9*NatPower(m+1, 4)
-  { max_by_member(r.fitness.Model().Keys, candidate, item => |item|); }
-  forall candidate | candidate in r.multiplicity.Model()
-    ensures |candidate| <= m && NatBits(r.multiplicity.Model()[candidate]) <= 9*NatPower(m+1, 4)
-  { max_by_member(r.multiplicity.Model().Keys, candidate, item => |item|); }
-  cdpc_construction_population_operand_bound(r.fitness.Model(), weight, BoolBits, m);
-  cdpc_construction_population_operand_bound(r.multiplicity.Model(), weight, NatBits, m);
-  assert CDPCThresholdsBits(r.thresholds) <= 8*bits;
-  polynomial_degree_weaken(m, 5+8*bits, 13, 1, 5);
-}
-
-lemma cdpc_construction_bits_bound<T(!new)>(r:CDPCSetInstance<T>, n:nat, sourceQuestions:set<set<T>>)
-  requires CDPCConstructionOutputBounds(r, n, sourceQuestions)
-  ensures CDPCConstructionBitsBounds(r, n)
-{
-  forall candidate | candidate in r.multiplicity.Model()
-    ensures NatBits(r.multiplicity.Model()[candidate]) <= NatBits(CDPCConstructionValueBound(n))
-  {
-    nat_bits_monotonic(r.multiplicity.Model()[candidate], CDPCConstructionValueBound(n));
-  }
-  forall threshold | threshold in {r.thresholds.privateLower, r.thresholds.privateUpper, r.thresholds.fitnessLower, r.thresholds.fitnessUpper}
-    ensures NatBits(threshold.numerator) <= NatBits(CDPCConstructionValueBound(n))
-    ensures NatBits(threshold.denominator) <= NatBits(CDPCConstructionValueBound(n))
-  {
-    nat_bits_monotonic(threshold.numerator, CDPCConstructionValueBound(n));
-    nat_bits_monotonic(threshold.denominator, CDPCConstructionValueBound(n));
-  }
-}
-
-// Exact size of the question families, using the full size of each set-valued question.
-lemma cdpc_construction_question_family_size_bound<T>(questions:set<set<T>>, weight:T -> nat, n:nat)
-  requires |questions| <= n
-  requires forall question | question in questions :: |question| <= n
-  requires forall question | question in questions :: forall element | element in question :: weight(element) <= n
-  ensures Size_set(questions, question => Size_set(question, weight)) <= 4*NatPower(n+1, 3)
-{
-  var questionWeight := (question:set<T>) => Size_set(question, weight);
-  forall question | question in questions
-    ensures questionWeight(question) <= 1+n*(1+n)
-  {
-    size_bound_set(question, weight, n);
-    nonnegative_product_monotonic(|question|, 1+n, n, 1+n);
-  }
-  size_bound_set(questions, questionWeight, 1+n*(1+n));
-  nonnegative_product_monotonic(|questions|, 2+n*(1+n), n, 2+n*(1+n));
-  polynomial_product_bound(n, n, 1+n, 1, 1, 1, 1);
-  assert 2+n*(1+n) <= 3*NatPower(n+1, 2);
-  polynomial_product_bound(n, n, 2+n*(1+n), 1, 3, 1, 2);
-}
-
-lemma cdpc_construction_population_operand_bound<T, V>(population:map<map<set<T>, bool>, V>,
-    weight:T -> nat, valueWeight:V -> nat, n:nat)
-  requires |population| <= n
-  requires forall candidate | candidate in population :: |candidate| <= n && valueWeight(population[candidate]) <= 9*NatPower(n+1, 4)
-  requires forall candidate | candidate in population :: forall question | question in candidate :: |question| <= n
-  requires forall candidate | candidate in population :: forall question | question in candidate :: forall value | value in question :: weight(value) <= n
-  ensures Size_map(population, (candidate:map<set<T>, bool>) => Size_map(candidate, question => Size_set(question, weight), BoolBits), valueWeight) <=
-    16*NatPower(n+1, 5)
-{
-  var questionWeight := (question:set<T>) => Size_set(question, weight);
-  var candidateWeight := (candidate:map<set<T>, bool>) => Size_map(candidate, questionWeight, BoolBits);
-  forall candidate | candidate in population
-    ensures candidateWeight(candidate) <= 1+n*(3+n*(1+n))
-  {
-    forall question | question in candidate
-      ensures questionWeight(question) <= 1+n*(1+n)
-    {
-      size_bound_set(question, weight, n);
-      nonnegative_product_monotonic(|question|, 1+n, n, 1+n);
-    }
-    size_bound_map(candidate, questionWeight, BoolBits, 1+n*(1+n), 1);
-    nonnegative_product_monotonic(|candidate|, 3+n*(1+n), n, 3+n*(1+n));
-  }
-  size_bound_map(population, candidateWeight, valueWeight, 1+n*(3+n*(1+n)), 9*NatPower(n+1, 4));
-  nonnegative_product_monotonic(|population|, 2+n*(3+n*(1+n))+9*NatPower(n+1, 4),
-    n, 2+n*(3+n*(1+n))+9*NatPower(n+1, 4));
-  polynomial_product_bound(n, n, 1+n, 1, 1, 1, 1);
-  assert 3+n*(1+n) <= 4*NatPower(n+1, 2);
-  polynomial_product_bound(n, n, 3+n*(1+n), 1, 4, 1, 2);
-  polynomial_degree_weaken(n, n*(3+n*(1+n)), 4, 3, 4);
-  assert 2+n*(3+n*(1+n))+9*NatPower(n+1, 4) <= 15*NatPower(n+1, 4);
-  polynomial_product_bound(n, n, 2+n*(3+n*(1+n))+9*NatPower(n+1, 4), 1, 15, 1, 4);
 }
 
 lemma multiplicity_maximum_bound<Q(!new)>(multiplicity:map<Candidate<Q>, nat>)
@@ -571,14 +465,6 @@ lemma cdpc_construction_bounds(n:nat, bits:nat)
   cost_representation_uniform_bound(2*size+1, size, size);
 }
 
-// Transport label provenance to a larger source set.
-lemma cdpc_construction_output_source_bound<T(!new)>(r:CDPCSetInstance<T>, n:nat,
-    source:set<set<T>>, larger:set<set<T>>)
-  requires CDPCConstructionOutputBounds(r, n, source)
-  requires source <= larger
-  ensures CDPCConstructionOutputBounds(r, n, larger)
-{}
-
 lemma cdpc_construction_multiplicity_bound(previous:nat, omega:nat, processed:nat, n:nat)
   requires processed < n && omega <= 2*n*n
   requires previous <= processed*omega
@@ -687,17 +573,21 @@ ghost function CDPCConstructionValueBound(n:nat):nat
 { n*(2*n*n) + (2*n*n)*(2*n*n) + n + 1 }
 
 ghost function {:opaque} BudgetNontrivialCase(n:nat, bits:nat):(budget:nat)
-  ensures 22*BudgetCDPCConstructionPrimitive(n, bits)+
-    2*(n*BudgetCandidateStep(n, bits))+n*BudgetQuestionStep(n, bits) <= budget
+  ensures 23*BudgetCDPCConstructionPrimitive(n, bits)+
+    n*BudgetCandidateStep(n, bits)+n*BudgetSetCandidateStep(n, bits)+n*BudgetQuestionStep(n, bits) <= budget
 {
+  multiplication_associative(n, 11, BudgetCDPCConstructionPrimitive(n, bits));
+  multiplication_associative(n, 6, BudgetCDPCConstructionPrimitive(n, bits));
   multiplication_associative(n, 5, BudgetCDPCConstructionPrimitive(n, bits));
-  multiplication_associative(2, n, BudgetCandidateStep(n, bits));
-  (24+5*n)*BudgetCDPCConstructionPrimitive(n, bits)+2*n*BudgetCandidateStep(n, bits)
+  (23+11*n)*BudgetCDPCConstructionPrimitive(n, bits)+n*BudgetCandidateStep(n, bits)
 }
 
 ghost function {:opaque} BudgetCandidateStep(n:nat, bits:nat):(budget:nat)
   ensures 12*BudgetCDPCConstructionPrimitive(n, bits)+n*BudgetQuestionStep(n, bits) <= budget
 { 12*BudgetCDPCConstructionPrimitive(n, bits)+n*BudgetQuestionStep(n, bits) }
+
+ghost function BudgetSetCandidateStep(n:nat, bits:nat):nat
+{ 6*BudgetCDPCConstructionPrimitive(n, bits) }
 
 ghost function BudgetQuestionStep(n:nat, bits:nat):nat
 { 5*BudgetCDPCConstructionPrimitive(n, bits) }
@@ -709,40 +599,6 @@ ghost function {:opaque} CDPCConstructionLeafBound<T(!new)>(U:Set<T>, S:SetSet<T
 {
   U.ULeafBits(weight)+S.ULeafBits(weight)+NatBits(k)+
   NatBits(CDPCConstructionValueBound(U.Cardinality()+S.Cardinality()+1))
-}
-
-// Structure, numeric fields and the source of all compound labels are separate
-// from functional correctness of the still-unfinished mathematical reduction.
-ghost predicate CDPCConstructionOutputBounds<T(!new)>(r:CDPCSetInstance<T>, n:nat, sourceQuestions:set<set<T>>)
-{
-  r.questions.Valid() && r.fitness.Valid() && r.multiplicity.Valid() && r.privateQuestions.Valid() &&
-  r.questions.Cardinality() <= n && r.questions.Cardinality1() <= n && r.questions.Model() <= sourceQuestions &&
-  r.privateQuestions.Cardinality() <= 1 && r.privateQuestions.Model() <= sourceQuestions &&
-  r.fitness.UCardinality() <= n && r.multiplicity.UCardinality() <= n &&
-  r.fitness.UCardinalityKeys() <= n && r.multiplicity.UCardinalityKeys() <= n &&
-  r.fitness.UCardinalityKeysKeys() <= n && r.multiplicity.UCardinalityKeysKeys() <= n &&
-  CDPCQuestionsWithin(r.fitness.Model(), sourceQuestions) && CDPCQuestionsWithin(r.multiplicity.Model(), sourceQuestions) &&
-  (forall candidate | candidate in r.multiplicity.Model() :: r.multiplicity.Model()[candidate] <= CDPCConstructionValueBound(n)) &&
-  RationalFieldsWithin(r.thresholds.privateLower, CDPCConstructionValueBound(n)) &&
-  RationalFieldsWithin(r.thresholds.privateUpper, CDPCConstructionValueBound(n)) &&
-  RationalFieldsWithin(r.thresholds.fitnessLower, CDPCConstructionValueBound(n)) &&
-  RationalFieldsWithin(r.thresholds.fitnessUpper, CDPCConstructionValueBound(n))
-}
-
-// Every compound question label is reused from the source set of sets (or is empty).
-ghost predicate CDPCQuestionsWithin<T(!new), V(!new)>(population:map<map<set<T>, bool>, V>, questions:set<set<T>>)
-{ forall candidate | candidate in population :: candidate.Keys <= questions }
-
-ghost predicate RationalFieldsWithin(threshold:Rational, maximum:nat)
-{ threshold.numerator <= maximum && threshold.denominator <= maximum }
-
-ghost predicate CDPCConstructionBitsBounds<T(!new)>(r:CDPCSetInstance<T>, n:nat)
-{
-  (forall candidate | candidate in r.multiplicity.Model() ::
-    NatBits(r.multiplicity.Model()[candidate]) <= NatBits(CDPCConstructionValueBound(n))) &&
-  (forall threshold | threshold in {r.thresholds.privateLower, r.thresholds.privateUpper, r.thresholds.fitnessLower, r.thresholds.fitnessUpper} ::
-    NatBits(threshold.numerator) <= NatBits(CDPCConstructionValueBound(n)) &&
-    NatBits(threshold.denominator) <= NatBits(CDPCConstructionValueBound(n)))
 }
 
 // Three tree accesses and a conservative budget for local scalar arithmetic.

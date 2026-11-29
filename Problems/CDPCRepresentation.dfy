@@ -41,6 +41,12 @@ datatype CDPCInstance<Q(==)> = CDPCInstance(questions:Set<Q>, fitness:Map_Map_T<
 datatype CDPCSetInstance<T(==)> = CDPCSetInstance(questions:SetSet<T>, fitness:Map_MapSet_T<T, bool, bool>,
   multiplicity:Map_MapSet_T<T, bool, nat>, privateQuestions:SetSet<T>, thresholds:CDPCThresholds<Rational>)
 {
+  ghost function Model():CDPCModel<set<T>>
+  {
+    CDPCModel(questions.Model(), fitness.Model(), multiplicity.Model(), privateQuestions.Model(),
+      CDPCThresholdsModel(thresholds))
+  }
+
   ghost function Size(weight:T -> nat):nat
   {
     5+questions.Size(weight)+fitness.Size(weight, BoolBits, BoolBits)+

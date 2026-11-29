@@ -174,7 +174,7 @@ method CheckInterviewFits<Q(!new)>(
   // Representation in
   requires questions.Valid()
   requires questions.SizeBound(weight) <= n && interview.SizeBound(weight) <= n
-  requires remaining.UniverseWithin(questions)
+  requires remaining.Within(questions)
   // State out
   ensures accepted == InterviewFits(interview.Model(), remaining.Model())
   // Cost
@@ -182,7 +182,7 @@ method CheckInterviewFits<Q(!new)>(
   ensures counter <= counter_in + interview.NodeCount()*(6*BudgetPrimitiveStep(n))
 {
   ghost var context := BitSetCost(weight, n);
-  remaining.universe_within_bound(questions, context);
+  remaining.within_bound(questions, context);
   reveal InterviewFits(), InterviewNodes();
   var isEnd:bool;
   isEnd, counter := interview.IsEnd(counter_in, context);
@@ -247,7 +247,7 @@ method {:isolate_assertions} VerifyCDPCCore<Q(!new)>(
   requires privateQuestions.Init()
   requires candidates.Keys() <= fitness.Keys()
   requires candidates.Keys() <= multiplicity.Keys()
-  requires candidates.UniverseWithin(rootCandidates)
+  requires candidates.Within(rootCandidates)
   requires NatBits(maximum) <= n
   requires forall candidate | candidate in candidates.Keys() :: multiplicity.Model()[candidate] <= maximum
   requires RationalBits(thresholds.privateLower) <= n && RationalBits(thresholds.privateUpper) <= n
@@ -263,7 +263,7 @@ method {:isolate_assertions} VerifyCDPCCore<Q(!new)>(
 {
   ghost var mapContext := BitNestedMapCost(weight, BoolBits, BoolBits, n);
   ghost var context := BitSetCost(weight, n);
-  candidates.universe_within_bound(rootCandidates, mapContext);
+  candidates.within_bound(rootCandidates, mapContext);
   reveal interview.NodeCount();
   reveal InterviewNodes();
 
@@ -299,8 +299,8 @@ method {:isolate_assertions} VerifyCDPCCore<Q(!new)>(
   var falseBranch:Interview<Q>;
   falseBranch, counter := interview.Branch(false, counter, context);
 
-  trueCandidates.universe_within_transitive(candidates, rootCandidates);
-  falseCandidates.universe_within_transitive(candidates, rootCandidates);
+  trueCandidates.within_transitive(candidates, rootCandidates);
+  falseCandidates.within_transitive(candidates, rootCandidates);
   assert counter <= counter_in + BudgetCDPCNode(n);
 
   ghost var setupCounter := counter;
@@ -358,7 +358,7 @@ method CheckCDPCBranch<Q(!new)>(
   requires privateQuestions.Init()
   requires candidates.Keys() <= fitness.Keys()
   requires candidates.Keys() <= multiplicity.Keys()
-  requires candidates.UniverseWithin(rootCandidates)
+  requires candidates.Within(rootCandidates)
   requires NatBits(maximum) <= n
   requires forall candidate | candidate in candidates.Keys() :: multiplicity.Model()[candidate] <= maximum
   requires RationalBits(thresholds.privateLower) <= n && RationalBits(thresholds.privateUpper) <= n
@@ -374,7 +374,7 @@ method CheckCDPCBranch<Q(!new)>(
 {
   ghost var mapContext := BitNestedMapCost(weight, BoolBits, BoolBits, n);
   ghost var context := BitSetCost(weight, n);
-  candidates.universe_within_bound(rootCandidates, mapContext);
+  candidates.within_bound(rootCandidates, mapContext);
   reveal interview.NodeCount();
   reveal InterviewNodes();
   assert BudgetCDPCNode(n) + BudgetCDPCTree(interview.NodeCount(), n) ==

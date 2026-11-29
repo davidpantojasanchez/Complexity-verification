@@ -221,48 +221,6 @@ lemma hitting_set_output_size_bound<T>(S:SetSet<T>, SS:SetSetSet<T>, weight:T ->
   reveal HittingSetConstructionSizeBound();
 }
 
-lemma hitting_set_singleton_universe_bounds<T>(S:SetSet<T>, SS:SetSetSet<T>)
-  requires S.Valid() && SS.Valid()
-  requires SS.Universe() == (set s | s in S.Model() :: {s})
-  ensures SS.UVolumeBound1() <= 1 + S.UVolumeBound1()
-  ensures SS.UCardinality1() <= 1
-  ensures SS.UCardinality2() <= S.UCardinality1()
-  ensures SS.UVolumeBound2() <= S.UVolumeBound1()
-{
-  forall child | child in SS.Universe()
-    ensures |child| <= 1
-    ensures MaxCardinality_set(child) <= S.UVolumeBound1()
-  {
-    var s :| s in S.Model() && child == {s};
-    reveal S.UCardinality1();
-    max_by_member(S.Universe(), s, item => |item|);
-    max_by_insert({}, s, item => |item|);
-  }
-  SS.u_cardinality1_bound(1);
-  SS.u_cardinality2_bound(S.UCardinality1());
-}
-
-lemma hitting_set_incidence_universe_bounds<T>(U:Set<T>, S:SetSet<T>, SS:SetSetSet<T>)
-  requires S.Valid() && SS.Valid()
-  requires SS.Universe() == (set u | u in U.Model() :: (set s | s in S.Model() && u in s))
-  ensures SS.UVolumeBound1() <= S.UVolumeBound()
-  ensures SS.UCardinality1() <= S.UCardinality()
-  ensures SS.UCardinality2() <= S.UCardinality1()
-  ensures SS.UVolumeBound2() <= S.UVolumeBound1()
-{
-  forall child | child in SS.Universe()
-    ensures |child| <= S.UCardinality()
-    ensures MaxCardinality_set(child) <= S.UVolumeBound1()
-  {
-    assert child <= S.Model();
-    subset_cardinality_bound_set(child, S.Model());
-    max_by_monotonic(child, S.Model(), item => |item|);
-  }
-  SS.u_cardinality1_bound(S.UCardinality());
-  SS.u_cardinality2_bound(S.UCardinality1());
-  nonnegative_product_monotonic(SS.UCardinality1(), 1+SS.UCardinality2(), S.UCardinality(), 1+S.UCardinality1());
-}
-
 // Public budgets in canonical sizes
 
 ghost function BudgetVerifySetCover(n:nat):nat

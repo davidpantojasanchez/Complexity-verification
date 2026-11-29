@@ -32,25 +32,11 @@ method TransformHittingSetToSetCover_base<T(==)>(instance:HittingSetModel<T>) re
   while (U' != {})
     decreases |U'|
     invariant U' <= U
-    invariant SS == (set u | u in (U - U') :: (set s | s in S && u in s))
+    invariant SS == (set u | u in (U - U') :: IncidentSets(S, u))
   {
     U', SS := BuildIncidenceSet_base(U, S, k, U', SS);
   }
   difference_empty_set(U, U');
-  ghost var target := HittingSetToSetCover(instance);
-  assert SS == target.sets by {
-    forall incidence | incidence in SS
-      ensures incidence in target.sets
-    {
-      var u :| u in U && (set s | s in S && u in s) == incidence;
-    }
-    forall incidence | incidence in target.sets
-      ensures incidence in SS
-    {
-      var u :| u in U && (set s | s in S && u in s) == incidence;
-    }
-  }
-
   return SetSystemModel(S, SS, k);
 }
 
@@ -58,10 +44,10 @@ method TransformHittingSetToSetCover_base<T(==)>(instance:HittingSetModel<T>) re
 method BuildIncidenceSet_base<T(==)>(U:set<T>, S:set<set<T>>, k:nat, U':set<T>, SS:set<set<set<T>>>) returns (U'':set<T>, SS':set<set<set<T>>>)
   requires U' != {}
   requires U' <= U
-  requires SS == (set u | u in (U - U') :: (set s | s in S && u in s))
+  requires SS == (set u | u in (U - U') :: IncidentSets(S, u))
   ensures |U''| == |U'| - 1
   ensures U'' <= U
-  ensures SS' == (set u | u in (U - U'') :: (set s | s in S && u in s))
+  ensures SS' == (set u | u in (U - U'') :: IncidentSets(S, u))
 {
   var u :| u in U';
   U'' := U' - {u};
@@ -71,22 +57,22 @@ method BuildIncidenceSet_base<T(==)>(U:set<T>, S:set<set<T>>, k:nat, U':set<T>, 
   while (S' != {})
     decreases |S'|
     invariant S' <= S
-    invariant sets_in_S_that_contain_u == (set s | s in (S - S') && u in s)
+    invariant sets_in_S_that_contain_u == IncidentSets(S - S', u)
   {
     S', sets_in_S_that_contain_u := AddIncidentSourceSet_base(U, S, k, S', u, sets_in_S_that_contain_u);
   }
 
   SS' := SS + {sets_in_S_that_contain_u};
 
-  assert SS' == (set v | v in (U - U'') :: (set s | s in S && v in s)) by {
+  assert SS' == (set v | v in (U - U'') :: IncidentSets(S, v)) by {
     calc {
       SS';
-      (set v | v in (U - U') :: (set s | s in S && v in s)) + {sets_in_S_that_contain_u};
-      (set v | v in (U - U') :: (set s | s in S && v in s)) + {(set s | s in (S - S') && u in s)};
-       {assert (S - S') == S;}
-      (set v | v in (U - U') + {u} :: (set s | s in S && v in s));
+      (set v | v in (U - U') :: IncidentSets(S, v)) + {sets_in_S_that_contain_u};
+      (set v | v in (U - U') :: IncidentSets(S, v)) + {IncidentSets(S - S', u)};
+      {assert (S - S') == S;}
+      (set v | v in (U - U') + {u} :: IncidentSets(S, v));
       {assert (U - U'') == (U - U') + {u};}
-      (set v | v in (U - U'') :: (set s | s in S && v in s));
+      (set v | v in (U - U'') :: IncidentSets(S, v));
     }
   }
 }
@@ -96,10 +82,10 @@ method AddIncidentSourceSet_base<T(==)>(U:set<T>, S:set<set<T>>, k:nat, S':set<s
     returns (S'':set<set<T>>, sets_in_S_that_contain_u':set<set<T>>)
   requires S' != {}
   requires S' <= S
-  requires sets_in_S_that_contain_u == (set s | s in (S - S') && u in s)
+  requires sets_in_S_that_contain_u == IncidentSets(S - S', u)
   ensures |S''| == |S'| - 1
   ensures S'' <= S
-  ensures sets_in_S_that_contain_u' == (set s | s in (S - S'') && u in s)
+  ensures sets_in_S_that_contain_u' == IncidentSets(S - S'', u)
 {
   sets_in_S_that_contain_u' := sets_in_S_that_contain_u;
 

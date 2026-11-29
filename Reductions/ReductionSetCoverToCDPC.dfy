@@ -141,7 +141,7 @@ ghost function SetCoverToCDPCPositiveInstance<T(!new)>()
   CDPCModel({{}}, fitness, multiplicity, {}, CDPCThresholds(0.0, 1.0, 0.0, 1.0))
 }
 
-ghost function {:isolate_assertions} SetCoverToCDPCNontrivial<T(!new)>(instance:SetCoverModel<T>)
+ghost function {:opaque} {:isolate_assertions} SetCoverToCDPCNontrivial<T(!new)>(instance:SetCoverModel<T>)
     : (r:CDPCModel<set<T>>)
   requires SetCoverValidInstance(instance)
   requires {} !in instance.sets

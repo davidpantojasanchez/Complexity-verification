@@ -17,8 +17,10 @@ trait MapFamily<K, V> {
   ghost function Cardinality():nat { |Model()| }
   ghost function UCardinality():nat { |Universe()| }
   
-  ghost function VolumeBound():nat
-  ghost function UVolumeBound():nat
+  ghost function VolumeBound():(volume:nat)
+    ensures Cardinality() <= volume
+  ghost function UVolumeBound():(volume:nat)
+    ensures UCardinality() <= volume
 
   ghost function EntryWidth(bits:nat):(width:nat)
     requires 1 <= bits
@@ -32,17 +34,21 @@ trait MapFamily<K, V> {
     Valid() && Model() == Universe()
   }
 
-  ghost predicate UniverseWithin(reference:MapFamily<K, V>) {
-    Valid() && reference.Valid() && Universe().Keys <= reference.Model().Keys &&
-    (forall key | key in Universe().Keys :: Universe()[key] == reference.Model()[key])
+  ghost predicate Within(reference:MapFamily<K, V>) {
+    Valid() && reference.Valid() &&
+    Model().Keys <= reference.Model().Keys &&
+    (forall key | key in Model().Keys :: Model()[key] == reference.Model()[key]) &&
+    Universe().Keys <= reference.Universe().Keys &&
+    (forall key | key in Universe().Keys :: Universe()[key] == reference.Universe()[key])
   }
 
+  ghost function CombinedTraversalWork(other:MapFamily<K, V>):nat { VolumeBound() + other.VolumeBound() + 1 }
   ghost function TraversalWork():nat { VolumeBound() + 1 }
 
-  lemma universe_within_transitive(middle:MapFamily<K, V>, reference:MapFamily<K, V>)
-    requires UniverseWithin(middle)
-    requires middle.UniverseWithin(reference)
-    ensures UniverseWithin(reference)
+  lemma within_transitive(middle:MapFamily<K, V>, reference:MapFamily<K, V>)
+    requires Within(middle)
+    requires middle.Within(reference)
+    ensures Within(reference)
   {}
 
   // Bounding lemmas
@@ -69,8 +75,12 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
     VolumeBound() <= UVolumeBound()
   }
 
-  ghost function VolumeBound():nat { Cardinality() }
-  ghost function UVolumeBound():nat { UCardinality() }
+  ghost function VolumeBound():(volume:nat)
+    ensures Cardinality() <= volume
+  { Cardinality() }
+  ghost function UVolumeBound():(volume:nat)
+    ensures UCardinality() <= volume
+  { UCardinality() }
 
   ghost function Size(keyWeight:T0 -> nat, valueWeight:T1 -> nat):(size:nat)
     ensures 1+Cardinality() <= size
@@ -83,12 +93,14 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
 
   ghost function SizeBound(keyWeight:T0 -> nat, valueWeight:T1 -> nat):(size:nat)
     ensures size == RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(keyWeight, valueWeight)))
+    ensures 1 + 3*VolumeBound() <= size
     ensures VolumeBound() <= size && LeafBits(keyWeight, valueWeight) <= size
     ensures Cardinality() <= size
     ensures 1 <= size
     ensures Valid() ==> size <= USizeBound(keyWeight, valueWeight)
   {
     var size := RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(keyWeight, valueWeight)));
+    nonnegative_product_monotonic(VolumeBound(), 3, VolumeBound(), EntryWidth(LeafBits(keyWeight, valueWeight)));
     assert Valid() ==> size <= USizeBound(keyWeight, valueWeight) by {
       if Valid() {
         representation_size_bound_monotonic(VolumeBound(), EntryWidth(LeafBits(keyWeight, valueWeight)),
@@ -101,11 +113,13 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
 
   ghost function USizeBound(keyWeight:T0 -> nat, valueWeight:T1 -> nat):(size:nat)
     ensures size == RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, valueWeight)))
+    ensures 1 + 3*UVolumeBound() <= size
     ensures UVolumeBound() <= size && ULeafBits(keyWeight, valueWeight) <= size
     ensures UCardinality() <= size
     ensures 1 <= size
   {
     var size := RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, valueWeight)));
+    nonnegative_product_monotonic(UVolumeBound(), 3, UVolumeBound(), EntryWidth(ULeafBits(keyWeight, valueWeight)));
     assert size == RepresentationSizeBound_map(Universe(), keyWeight, valueWeight);
     size
   }
@@ -130,6 +144,13 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
     collection_step_bound(work, size, operandSize, context.bound);
     CostRepresentation(work, size, operandSize)
   }
+
+  method Equal(other:Map<T0, T1>, ghost counter_in:nat, ghost context:MapContext<T0,T1>)
+      returns (equal:bool, ghost counter_out:nat)
+    requires Valid() && other.Valid()
+    ensures equal == (Model() == other.Model())
+    ensures counter_out == counter_in + Cost(CombinedTraversalWork(other), context,
+      other.Size(context.keyWeight, context.valueWeight))
 
   method Get(key:T0, ghost counter_in:nat, ghost context:MapContext<T0,T1>) returns (value:T1, ghost counter_out:nat)
     requires Valid()
@@ -219,19 +240,26 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
     representation_size_bound_monotonic(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, valueWeight)), volume, EntryWidth(bits));
   }
 
-  lemma universe_within_bound(U:Map<T0, T1>, context:MapContext<T0,T1>)
-    requires UniverseWithin(U)
-    ensures Universe().Keys <= U.Model().Keys
-    ensures forall key | key in Universe().Keys :: Universe()[key] == U.Model()[key]
-    ensures Cardinality() <= UCardinality() <= U.Cardinality() <= U.UCardinality()
-    ensures VolumeBound() <= UVolumeBound() <= U.VolumeBound() <= U.UVolumeBound()
-    ensures SizeBound(context.keyWeight, context.valueWeight) <= USizeBound(context.keyWeight, context.valueWeight) <= U.SizeBound(context.keyWeight,
-        context.valueWeight) <= U.USizeBound(context.keyWeight, context.valueWeight)
-    ensures LeafBits(context.keyWeight, context.valueWeight) <= ULeafBits(context.keyWeight, context.valueWeight) <= U.LeafBits(context.keyWeight,
-        context.valueWeight) <= U.ULeafBits(context.keyWeight, context.valueWeight)
+  lemma within_bound(U:Map<T0, T1>, context:MapContext<T0,T1>)
+    requires Within(U)
+    ensures Model().Keys <= U.Model().Keys
+    ensures forall key | key in Model().Keys :: Model()[key] == U.Model()[key]
+    ensures Universe().Keys <= U.Universe().Keys
+    ensures forall key | key in Universe().Keys :: Universe()[key] == U.Universe()[key]
+    ensures Cardinality() <= U.Cardinality() && UCardinality() <= U.UCardinality()
+    ensures VolumeBound() <= U.VolumeBound() && UVolumeBound() <= U.UVolumeBound()
+    ensures SizeBound(context.keyWeight, context.valueWeight) <= U.SizeBound(context.keyWeight, context.valueWeight)
+    ensures USizeBound(context.keyWeight, context.valueWeight) <= U.USizeBound(context.keyWeight, context.valueWeight)
+    ensures LeafBits(context.keyWeight, context.valueWeight) <= U.LeafBits(context.keyWeight, context.valueWeight)
+    ensures ULeafBits(context.keyWeight, context.valueWeight) <= U.ULeafBits(context.keyWeight, context.valueWeight)
+    ensures U.Init() ==> (UCardinality() <= U.Cardinality() && UVolumeBound() <= U.VolumeBound() &&
+      USizeBound(context.keyWeight, context.valueWeight) <= U.SizeBound(context.keyWeight, context.valueWeight) &&
+      ULeafBits(context.keyWeight, context.valueWeight) <= U.LeafBits(context.keyWeight, context.valueWeight))
   {
-    representation_submap_map(Universe(), U.Model(), context.keyWeight, context.valueWeight);
-    subset_cardinality_bound_set(Universe().Keys, U.Model().Keys);
+    representation_submap_map(Model(), U.Model(), context.keyWeight, context.valueWeight);
+    representation_submap_map(Universe(), U.Universe(), context.keyWeight, context.valueWeight);
+    subset_cardinality_bound_set(Model().Keys, U.Model().Keys);
+    subset_cardinality_bound_set(Universe().Keys, U.Universe().Keys);
   }
 }
 
@@ -257,8 +285,12 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
   ghost function CardinalityKeys():nat { MaxCardinality_map(Model().Keys) }
   ghost function {:opaque} UCardinalityKeys():nat { MaxCardinality_map(Universe().Keys) }
 
-  ghost function VolumeBound():nat { Cardinality() * (1 + CardinalityKeys()) }
-  ghost function UVolumeBound():nat { UCardinality() * (1 + UCardinalityKeys()) }
+  ghost function VolumeBound():(volume:nat)
+    ensures Cardinality() <= volume
+  { Cardinality() * (1 + CardinalityKeys()) }
+  ghost function UVolumeBound():(volume:nat)
+    ensures UCardinality() <= volume
+  { UCardinality() * (1 + UCardinalityKeys()) }
   ghost function VolumeBoundKeys():nat { CardinalityKeys() }
   ghost function UVolumeBoundKeys():nat { UCardinalityKeys() }
 
@@ -274,6 +306,7 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
   ghost function {:opaque} SizeBound(keyWeight:T0 -> nat, innerValueWeight:T1 -> nat, valueWeight:T2 -> nat):(size:nat)
     ensures size == RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(keyWeight, innerValueWeight, valueWeight)))
     ensures size == RepresentationSizeBound_map_map_t(Model(), keyWeight, innerValueWeight, valueWeight)
+    ensures 1 + 3*VolumeBound() <= size
     ensures VolumeBound() <= size && LeafBits(keyWeight, innerValueWeight, valueWeight) <= size
     ensures Cardinality() <= size && CardinalityKeys() <= size
     ensures VolumeBoundKeys() <= size
@@ -281,6 +314,7 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
     ensures Valid() ==> size <= USizeBound(keyWeight, innerValueWeight, valueWeight)
   {
     var size := RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(keyWeight, innerValueWeight, valueWeight)));
+    nonnegative_product_monotonic(VolumeBound(), 3, VolumeBound(), EntryWidth(LeafBits(keyWeight, innerValueWeight, valueWeight)));
     assert Valid() ==> size <= USizeBound(keyWeight, innerValueWeight, valueWeight) by {
       if Valid() {
         representation_size_bound_monotonic(VolumeBound(), EntryWidth(LeafBits(keyWeight, innerValueWeight, valueWeight)),
@@ -294,12 +328,14 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
   ghost function {:opaque} USizeBound(keyWeight:T0 -> nat, innerValueWeight:T1 -> nat, valueWeight:T2 -> nat):(size:nat)
     ensures size == RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, innerValueWeight, valueWeight)))
     ensures size == RepresentationSizeBound_map_map_t(Universe(), keyWeight, innerValueWeight, valueWeight)
+    ensures 1 + 3*UVolumeBound() <= size
     ensures UVolumeBound() <= size && ULeafBits(keyWeight, innerValueWeight, valueWeight) <= size
     ensures UCardinality() <= size && UCardinalityKeys() <= size
     ensures UVolumeBoundKeys() <= size
     ensures 1 <= size
   {
     var size := RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, innerValueWeight, valueWeight)));
+    nonnegative_product_monotonic(UVolumeBound(), 3, UVolumeBound(), EntryWidth(ULeafBits(keyWeight, innerValueWeight, valueWeight)));
     reveal UCardinalityKeys();
     assert size == RepresentationSizeBound_map_map_t(Universe(), keyWeight, innerValueWeight, valueWeight);
     size
@@ -325,6 +361,13 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
     collection_step_bound(work, size, operandSize, context.bound);
     CostRepresentation(work, size, operandSize)
   }
+
+  method Equal(other:Map_Map_T<T0, T1, T2>, ghost counter_in:nat, ghost context:NestedMapContext<T0,T1,T2>)
+      returns (equal:bool, ghost counter_out:nat)
+    requires Valid() && other.Valid()
+    ensures equal == (Model() == other.Model())
+    ensures counter_out == counter_in + Cost(CombinedTraversalWork(other), context,
+      other.Size(context.keyWeight, context.innerValueWeight, context.valueWeight))
 
   method Get(key:Map<T0, T1>, ghost counter_in:nat, ghost context:NestedMapContext<T0,T1,T2>) returns (value:T2, ghost counter_out:nat)
     requires Valid()
@@ -426,26 +469,63 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
     representation_size_bound_monotonic(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, innerValueWeight, valueWeight)), volume, EntryWidth(bits));
   }
   
-  lemma {:isolate_assertions} universe_within_bound(U:Map_Map_T<T0, T1, T2>, context:NestedMapContext<T0,T1,T2>)
-    requires UniverseWithin(U)
-    ensures Universe().Keys <= U.Model().Keys
-    ensures forall key | key in Universe().Keys :: Universe()[key] == U.Model()[key]
-    ensures Cardinality() <= UCardinality() <= U.Cardinality() <= U.UCardinality()
-    ensures CardinalityKeys() <= UCardinalityKeys() <= U.CardinalityKeys() <= U.UCardinalityKeys()
-    ensures VolumeBound() <= UVolumeBound() <= U.VolumeBound() <= U.UVolumeBound()
-    ensures VolumeBoundKeys() <= UVolumeBoundKeys() <= U.VolumeBoundKeys() <= U.UVolumeBoundKeys()
-    ensures SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <= USizeBound(context.keyWeight, context.innerValueWeight,
-        context.valueWeight) <= U.SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <= U.USizeBound(context.keyWeight,
-        context.innerValueWeight, context.valueWeight)
-    ensures LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <= ULeafBits(context.keyWeight, context.innerValueWeight,
-        context.valueWeight) <= U.LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <= U.ULeafBits(context.keyWeight,
-        context.innerValueWeight, context.valueWeight)
+  lemma {:isolate_assertions} within_bound(U:Map_Map_T<T0, T1, T2>, context:NestedMapContext<T0,T1,T2>)
+    requires Within(U)
+    ensures Model().Keys <= U.Model().Keys
+    ensures forall key | key in Model().Keys :: Model()[key] == U.Model()[key]
+    ensures Universe().Keys <= U.Universe().Keys
+    ensures forall key | key in Universe().Keys :: Universe()[key] == U.Universe()[key]
+    ensures Cardinality() <= U.Cardinality() && UCardinality() <= U.UCardinality()
+    ensures CardinalityKeys() <= U.CardinalityKeys() && UCardinalityKeys() <= U.UCardinalityKeys()
+    ensures VolumeBound() <= U.VolumeBound() && UVolumeBound() <= U.UVolumeBound()
+    ensures VolumeBoundKeys() <= U.VolumeBoundKeys() && UVolumeBoundKeys() <= U.UVolumeBoundKeys()
+    ensures SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+      U.SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight)
+    ensures USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+      U.USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight)
+    ensures LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+      U.LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight)
+    ensures ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+      U.ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight)
+    ensures U.Init() ==> (UCardinality() <= U.Cardinality() && UCardinalityKeys() <= U.CardinalityKeys() &&
+      UVolumeBound() <= U.VolumeBound() && UVolumeBoundKeys() <= U.VolumeBoundKeys() &&
+      USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+        U.SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) &&
+      ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+        U.LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight))
   {
-    representation_submap_map_map_t(Universe(), U.Model(), context.keyWeight, context.innerValueWeight, context.valueWeight);
-    reveal UCardinalityKeys();
-    subset_cardinality_bound_set(Universe().Keys, U.Model().Keys);
-    max_by_monotonic(Universe().Keys, U.Model().Keys, item => |item|);
-    nonnegative_product_monotonic(UCardinality(), 1 + UCardinalityKeys(), U.Cardinality(), 1 + U.CardinalityKeys());
+    assert Cardinality() <= U.Cardinality() && CardinalityKeys() <= U.CardinalityKeys() by {
+      subset_cardinality_bound_set(Model().Keys, U.Model().Keys);
+      max_by_monotonic(Model().Keys, U.Model().Keys, item => |item|);
+    }
+    assert VolumeBound() <= U.VolumeBound() by {
+      nonnegative_product_monotonic(Cardinality(), 1 + CardinalityKeys(), U.Cardinality(), 1 + U.CardinalityKeys());
+    }
+    assert UCardinality() <= U.UCardinality() && UCardinalityKeys() <= U.UCardinalityKeys() by {
+      reveal UCardinalityKeys(), U.UCardinalityKeys();
+      subset_cardinality_bound_set(Universe().Keys, U.Universe().Keys);
+      max_by_monotonic(Universe().Keys, U.Universe().Keys, item => |item|);
+    }
+    assert UVolumeBound() <= U.UVolumeBound() by {
+      nonnegative_product_monotonic(UCardinality(), 1 + UCardinalityKeys(), U.UCardinality(), 1 + U.UCardinalityKeys());
+    }
+    assert SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+        U.SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) &&
+      LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+        U.LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) by {
+      representation_submap_map_map_t(Model(), U.Model(), context.keyWeight, context.innerValueWeight, context.valueWeight);
+    }
+    assert USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+        U.USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) &&
+      ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+        U.ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) by {
+      representation_submap_map_map_t(Universe(), U.Universe(), context.keyWeight, context.innerValueWeight, context.valueWeight);
+    }
+    if U.Init() {
+      assert U.UCardinalityKeys() == U.CardinalityKeys() by { reveal U.UCardinalityKeys(); }
+      assert U.USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) ==
+        U.SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight);
+    }
   }
 
   lemma u_volume_bound(count:nat, key:nat)
@@ -486,8 +566,12 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
   ghost function CardinalityKeys():nat { MaxCardinality_set(Model().Keys) }
   ghost function {:opaque} UCardinalityKeys():nat { MaxCardinality_set(Universe().Keys) }
 
-  ghost function VolumeBound():nat { Cardinality() * (1 + CardinalityKeys()) }
-  ghost function UVolumeBound():nat { UCardinality() * (1 + UCardinalityKeys()) }
+  ghost function VolumeBound():(volume:nat)
+    ensures Cardinality() <= volume
+  { Cardinality() * (1 + CardinalityKeys()) }
+  ghost function UVolumeBound():(volume:nat)
+    ensures UCardinality() <= volume
+  { UCardinality() * (1 + UCardinalityKeys()) }
   ghost function VolumeBoundKeys():nat { CardinalityKeys() }
   ghost function UVolumeBoundKeys():nat { UCardinalityKeys() }
 
@@ -503,6 +587,7 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
   ghost function {:opaque} SizeBound(keyWeight:K -> nat, valueWeight:V -> nat):(size:nat)
     ensures size == RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(keyWeight, valueWeight)))
     ensures size == RepresentationSizeBound_map_set_t(Model(), keyWeight, valueWeight)
+    ensures 1 + 3*VolumeBound() <= size
     ensures VolumeBound() <= size && LeafBits(keyWeight, valueWeight) <= size
     ensures Cardinality() <= size && CardinalityKeys() <= size
     ensures VolumeBoundKeys() <= size
@@ -510,6 +595,7 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
     ensures Valid() ==> size <= USizeBound(keyWeight, valueWeight)
   {
     var size := RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(keyWeight, valueWeight)));
+    nonnegative_product_monotonic(VolumeBound(), 3, VolumeBound(), EntryWidth(LeafBits(keyWeight, valueWeight)));
     assert Valid() ==> size <= USizeBound(keyWeight, valueWeight) by {
       if Valid() {
         representation_size_bound_monotonic(VolumeBound(), EntryWidth(LeafBits(keyWeight, valueWeight)),
@@ -523,12 +609,14 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
   ghost function {:opaque} USizeBound(keyWeight:K -> nat, valueWeight:V -> nat):(size:nat)
     ensures size == RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, valueWeight)))
     ensures size == RepresentationSizeBound_map_set_t(Universe(), keyWeight, valueWeight)
+    ensures 1 + 3*UVolumeBound() <= size
     ensures UVolumeBound() <= size && ULeafBits(keyWeight, valueWeight) <= size
     ensures UCardinality() <= size && UCardinalityKeys() <= size
     ensures UVolumeBoundKeys() <= size
     ensures 1 <= size
   {
     var size := RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, valueWeight)));
+    nonnegative_product_monotonic(UVolumeBound(), 3, UVolumeBound(), EntryWidth(ULeafBits(keyWeight, valueWeight)));
     reveal UCardinalityKeys();
     assert size == RepresentationSizeBound_map_set_t(Universe(), keyWeight, valueWeight);
     size
@@ -554,6 +642,13 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
     collection_step_bound(work, size, operandSize, context.bound);
     CostRepresentation(work, size, operandSize)
   }
+
+  method Equal(other:Map_Set_T<K, V>, ghost counter_in:nat, ghost context:MapContext<K,V>)
+      returns (equal:bool, ghost counter_out:nat)
+    requires Valid() && other.Valid()
+    ensures equal == (Model() == other.Model())
+    ensures counter_out == counter_in + Cost(CombinedTraversalWork(other), context,
+      other.Size(context.keyWeight, context.valueWeight))
 
   method Get(key:Set<K>, ghost counter_in:nat, ghost context:MapContext<K,V>) returns (value:V, ghost counter_out:nat)
     requires Valid()
@@ -650,24 +745,52 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
     representation_size_bound_monotonic(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, valueWeight)), volume, EntryWidth(bits));
   }
 
-  lemma {:isolate_assertions} universe_within_bound(U:Map_Set_T<K, V>, context:MapContext<K,V>)
-    requires UniverseWithin(U)
-    ensures Universe().Keys <= U.Model().Keys
-    ensures forall key | key in Universe().Keys :: Universe()[key] == U.Model()[key]
-    ensures Cardinality() <= UCardinality() <= U.Cardinality() <= U.UCardinality()
-    ensures CardinalityKeys() <= UCardinalityKeys() <= U.CardinalityKeys() <= U.UCardinalityKeys()
-    ensures VolumeBound() <= UVolumeBound() <= U.VolumeBound() <= U.UVolumeBound()
-    ensures VolumeBoundKeys() <= UVolumeBoundKeys() <= U.VolumeBoundKeys() <= U.UVolumeBoundKeys()
-    ensures SizeBound(context.keyWeight, context.valueWeight) <= USizeBound(context.keyWeight, context.valueWeight) <= U.SizeBound(context.keyWeight,
-        context.valueWeight) <= U.USizeBound(context.keyWeight, context.valueWeight)
-    ensures LeafBits(context.keyWeight, context.valueWeight) <= ULeafBits(context.keyWeight, context.valueWeight) <= U.LeafBits(context.keyWeight,
-        context.valueWeight) <= U.ULeafBits(context.keyWeight, context.valueWeight)
+  lemma {:isolate_assertions} within_bound(U:Map_Set_T<K, V>, context:MapContext<K,V>)
+    requires Within(U)
+    ensures Model().Keys <= U.Model().Keys
+    ensures forall key | key in Model().Keys :: Model()[key] == U.Model()[key]
+    ensures Universe().Keys <= U.Universe().Keys
+    ensures forall key | key in Universe().Keys :: Universe()[key] == U.Universe()[key]
+    ensures Cardinality() <= U.Cardinality() && UCardinality() <= U.UCardinality()
+    ensures CardinalityKeys() <= U.CardinalityKeys() && UCardinalityKeys() <= U.UCardinalityKeys()
+    ensures VolumeBound() <= U.VolumeBound() && UVolumeBound() <= U.UVolumeBound()
+    ensures VolumeBoundKeys() <= U.VolumeBoundKeys() && UVolumeBoundKeys() <= U.UVolumeBoundKeys()
+    ensures SizeBound(context.keyWeight, context.valueWeight) <= U.SizeBound(context.keyWeight, context.valueWeight)
+    ensures USizeBound(context.keyWeight, context.valueWeight) <= U.USizeBound(context.keyWeight, context.valueWeight)
+    ensures LeafBits(context.keyWeight, context.valueWeight) <= U.LeafBits(context.keyWeight, context.valueWeight)
+    ensures ULeafBits(context.keyWeight, context.valueWeight) <= U.ULeafBits(context.keyWeight, context.valueWeight)
+    ensures U.Init() ==> (UCardinality() <= U.Cardinality() && UCardinalityKeys() <= U.CardinalityKeys() &&
+      UVolumeBound() <= U.VolumeBound() && UVolumeBoundKeys() <= U.VolumeBoundKeys() &&
+      USizeBound(context.keyWeight, context.valueWeight) <= U.SizeBound(context.keyWeight, context.valueWeight) &&
+      ULeafBits(context.keyWeight, context.valueWeight) <= U.LeafBits(context.keyWeight, context.valueWeight))
   {
-    representation_submap_map_set_t(Universe(), U.Model(), context.keyWeight, context.valueWeight);
-    reveal UCardinalityKeys();
-    subset_cardinality_bound_set(Universe().Keys, U.Model().Keys);
-    max_by_monotonic(Universe().Keys, U.Model().Keys, item => |item|);
-    nonnegative_product_monotonic(UCardinality(), 1 + UCardinalityKeys(), U.Cardinality(), 1 + U.CardinalityKeys());
+    assert Cardinality() <= U.Cardinality() && CardinalityKeys() <= U.CardinalityKeys() by {
+      subset_cardinality_bound_set(Model().Keys, U.Model().Keys);
+      max_by_monotonic(Model().Keys, U.Model().Keys, item => |item|);
+    }
+    assert VolumeBound() <= U.VolumeBound() by {
+      nonnegative_product_monotonic(Cardinality(), 1 + CardinalityKeys(), U.Cardinality(), 1 + U.CardinalityKeys());
+    }
+    assert UCardinality() <= U.UCardinality() && UCardinalityKeys() <= U.UCardinalityKeys() by {
+      reveal UCardinalityKeys(), U.UCardinalityKeys();
+      subset_cardinality_bound_set(Universe().Keys, U.Universe().Keys);
+      max_by_monotonic(Universe().Keys, U.Universe().Keys, item => |item|);
+    }
+    assert UVolumeBound() <= U.UVolumeBound() by {
+      nonnegative_product_monotonic(UCardinality(), 1 + UCardinalityKeys(), U.UCardinality(), 1 + U.UCardinalityKeys());
+    }
+    assert SizeBound(context.keyWeight, context.valueWeight) <= U.SizeBound(context.keyWeight, context.valueWeight) &&
+      LeafBits(context.keyWeight, context.valueWeight) <= U.LeafBits(context.keyWeight, context.valueWeight) by {
+      representation_submap_map_set_t(Model(), U.Model(), context.keyWeight, context.valueWeight);
+    }
+    assert USizeBound(context.keyWeight, context.valueWeight) <= U.USizeBound(context.keyWeight, context.valueWeight) &&
+      ULeafBits(context.keyWeight, context.valueWeight) <= U.ULeafBits(context.keyWeight, context.valueWeight) by {
+      representation_submap_map_set_t(Universe(), U.Universe(), context.keyWeight, context.valueWeight);
+    }
+    if U.Init() {
+      assert U.UCardinalityKeys() == U.CardinalityKeys() by { reveal U.UCardinalityKeys(); }
+      assert U.USizeBound(context.keyWeight, context.valueWeight) == U.SizeBound(context.keyWeight, context.valueWeight);
+    }
   }
 
   lemma u_volume_bound(count:nat, key:nat)
@@ -712,8 +835,12 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
   ghost function CardinalityKeysKeys():nat { MaxSetKeyCardinality_map_set_t(Model().Keys) }
   ghost function {:opaque} UCardinalityKeysKeys():nat { MaxSetKeyCardinality_map_set_t(Universe().Keys) }
 
-  ghost function VolumeBound():nat { Cardinality() * (1 + VolumeBoundKeys()) }
-  ghost function UVolumeBound():nat { UCardinality() * (1 + UVolumeBoundKeys()) }
+  ghost function VolumeBound():(volume:nat)
+    ensures Cardinality() <= volume
+  { Cardinality() * (1 + VolumeBoundKeys()) }
+  ghost function UVolumeBound():(volume:nat)
+    ensures UCardinality() <= volume
+  { UCardinality() * (1 + UVolumeBoundKeys()) }
   ghost function VolumeBoundKeys():nat { CardinalityKeys() * (1 + CardinalityKeysKeys()) }
   ghost function UVolumeBoundKeys():nat { UCardinalityKeys() * (1 + UCardinalityKeysKeys()) }
   ghost function VolumeBoundKeysKeys():nat { CardinalityKeysKeys() }
@@ -731,6 +858,7 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
   ghost function {:opaque} {:isolate_assertions} SizeBound(keyWeight:K -> nat, innerValueWeight:V -> nat, valueWeight:R -> nat):(size:nat)
     ensures size == RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(keyWeight, innerValueWeight, valueWeight)))
     ensures size == RepresentationSizeBound_map_mapset_t(Model(), keyWeight, innerValueWeight, valueWeight)
+    ensures 1 + 3*VolumeBound() <= size
     ensures VolumeBound() <= size && LeafBits(keyWeight, innerValueWeight, valueWeight) <= size
     ensures Cardinality() <= size && CardinalityKeys() <= size && CardinalityKeysKeys() <= size
     ensures VolumeBoundKeys() <= size && VolumeBoundKeysKeys() <= size
@@ -738,6 +866,7 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
     ensures Valid() ==> size <= USizeBound(keyWeight, innerValueWeight, valueWeight)
   {
     var size := RepresentationSizeBound(VolumeBound(), EntryWidth(LeafBits(keyWeight, innerValueWeight, valueWeight)));
+    nonnegative_product_monotonic(VolumeBound(), 3, VolumeBound(), EntryWidth(LeafBits(keyWeight, innerValueWeight, valueWeight)));
     assert CardinalityKeysKeys() <= VolumeBoundKeys();
     assert VolumeBoundKeys() <= VolumeBound();
     assert Valid() ==> size <= USizeBound(keyWeight, innerValueWeight, valueWeight) by {
@@ -754,12 +883,14 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
   ghost function {:opaque} USizeBound(keyWeight:K -> nat, innerValueWeight:V -> nat, valueWeight:R -> nat):(size:nat)
     ensures size == RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, innerValueWeight, valueWeight)))
     ensures size == RepresentationSizeBound_map_mapset_t(Universe(), keyWeight, innerValueWeight, valueWeight)
+    ensures 1 + 3*UVolumeBound() <= size
     ensures UVolumeBound() <= size && ULeafBits(keyWeight, innerValueWeight, valueWeight) <= size
     ensures UCardinality() <= size && UCardinalityKeys() <= size && UCardinalityKeysKeys() <= size
     ensures UVolumeBoundKeys() <= size && UVolumeBoundKeysKeys() <= size
     ensures 1 <= size
   {
     var size := RepresentationSizeBound(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, innerValueWeight, valueWeight)));
+    nonnegative_product_monotonic(UVolumeBound(), 3, UVolumeBound(), EntryWidth(ULeafBits(keyWeight, innerValueWeight, valueWeight)));
     reveal UCardinalityKeys(), UCardinalityKeysKeys();
     assert UCardinalityKeysKeys() <= UVolumeBoundKeys();
     assert UVolumeBoundKeys() <= UVolumeBound();
@@ -787,6 +918,13 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
     collection_step_bound(work, size, operandSize, context.bound);
     CostRepresentation(work, size, operandSize)
   }
+
+  method Equal(other:Map_MapSet_T<K, V, R>, ghost counter_in:nat, ghost context:NestedMapContext<K,V,R>)
+      returns (equal:bool, ghost counter_out:nat)
+    requires Valid() && other.Valid()
+    ensures equal == (Model() == other.Model())
+    ensures counter_out == counter_in + Cost(CombinedTraversalWork(other), context,
+      other.Size(context.keyWeight, context.innerValueWeight, context.valueWeight))
 
   method Get(key:Map_Set_T<K, V>, ghost counter_in:nat, ghost context:NestedMapContext<K,V,R>) returns (value:R, ghost counter_out:nat)
     requires Valid()
@@ -895,30 +1033,81 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
     representation_size_bound_monotonic(UVolumeBound(), EntryWidth(ULeafBits(keyWeight, innerValueWeight, valueWeight)), volume, EntryWidth(bits));
   }
 
-  lemma {:isolate_assertions} universe_within_bound(U:Map_MapSet_T<K, V, R>, context:NestedMapContext<K,V,R>)
-    requires UniverseWithin(U)
-    ensures Universe().Keys <= U.Model().Keys
-    ensures forall key | key in Universe().Keys :: Universe()[key] == U.Model()[key]
-    ensures Cardinality() <= UCardinality() <= U.Cardinality() <= U.UCardinality()
-    ensures CardinalityKeys() <= UCardinalityKeys() <= U.CardinalityKeys() <= U.UCardinalityKeys()
-    ensures CardinalityKeysKeys() <= UCardinalityKeysKeys() <= U.CardinalityKeysKeys() <= U.UCardinalityKeysKeys()
-    ensures VolumeBound() <= UVolumeBound() <= U.VolumeBound() <= U.UVolumeBound()
-    ensures VolumeBoundKeys() <= UVolumeBoundKeys() <= U.VolumeBoundKeys() <= U.UVolumeBoundKeys()
-    ensures VolumeBoundKeysKeys() <= UVolumeBoundKeysKeys() <= U.VolumeBoundKeysKeys() <= U.UVolumeBoundKeysKeys()
-    ensures SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <= USizeBound(context.keyWeight, context.innerValueWeight,
-        context.valueWeight) <= U.SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <= U.USizeBound(context.keyWeight,
-        context.innerValueWeight, context.valueWeight)
-    ensures LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <= ULeafBits(context.keyWeight, context.innerValueWeight,
-        context.valueWeight) <= U.LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <= U.ULeafBits(context.keyWeight,
-        context.innerValueWeight, context.valueWeight)
+  lemma {:isolate_assertions} within_bound(U:Map_MapSet_T<K, V, R>, context:NestedMapContext<K,V,R>)
+    requires Within(U)
+    ensures Model().Keys <= U.Model().Keys
+    ensures forall key | key in Model().Keys :: Model()[key] == U.Model()[key]
+    ensures Universe().Keys <= U.Universe().Keys
+    ensures forall key | key in Universe().Keys :: Universe()[key] == U.Universe()[key]
+    ensures Cardinality() <= U.Cardinality() && UCardinality() <= U.UCardinality()
+    ensures CardinalityKeys() <= U.CardinalityKeys() && UCardinalityKeys() <= U.UCardinalityKeys()
+    ensures CardinalityKeysKeys() <= U.CardinalityKeysKeys() && UCardinalityKeysKeys() <= U.UCardinalityKeysKeys()
+    ensures VolumeBound() <= U.VolumeBound() && UVolumeBound() <= U.UVolumeBound()
+    ensures VolumeBoundKeys() <= U.VolumeBoundKeys() && UVolumeBoundKeys() <= U.UVolumeBoundKeys()
+    ensures VolumeBoundKeysKeys() <= U.VolumeBoundKeysKeys() && UVolumeBoundKeysKeys() <= U.UVolumeBoundKeysKeys()
+    ensures SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+      U.SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight)
+    ensures USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+      U.USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight)
+    ensures LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+      U.LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight)
+    ensures ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+      U.ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight)
+    ensures U.Init() ==> (UCardinality() <= U.Cardinality() && UCardinalityKeys() <= U.CardinalityKeys() &&
+      UCardinalityKeysKeys() <= U.CardinalityKeysKeys() &&
+      UVolumeBound() <= U.VolumeBound() && UVolumeBoundKeys() <= U.VolumeBoundKeys() &&
+      UVolumeBoundKeysKeys() <= U.VolumeBoundKeysKeys() &&
+      USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+        U.SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) &&
+      ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+        U.LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight))
   {
-    representation_submap_map_mapset_t(Universe(), U.Model(), context.keyWeight, context.innerValueWeight, context.valueWeight);
-    reveal UCardinalityKeys(), UCardinalityKeysKeys();
-    subset_cardinality_bound_set(Universe().Keys, U.Model().Keys);
-    max_by_monotonic(Universe().Keys, U.Model().Keys, item => |item|);
-    max_by_monotonic(Universe().Keys, U.Model().Keys, KeyCardinality_map_set_t);
-    nonnegative_product_monotonic(UCardinalityKeys(), 1 + UCardinalityKeysKeys(), U.CardinalityKeys(), 1 + U.CardinalityKeysKeys());
-    nonnegative_product_monotonic(UCardinality(), 1 + UVolumeBoundKeys(), U.Cardinality(), 1 + U.VolumeBoundKeys());
+    assert Cardinality() <= U.Cardinality() && CardinalityKeys() <= U.CardinalityKeys() &&
+      CardinalityKeysKeys() <= U.CardinalityKeysKeys() by {
+      subset_cardinality_bound_set(Model().Keys, U.Model().Keys);
+      max_by_monotonic(Model().Keys, U.Model().Keys, item => |item|);
+      max_by_monotonic(Model().Keys, U.Model().Keys, KeyCardinality_map_set_t);
+    }
+    assert VolumeBoundKeys() <= U.VolumeBoundKeys() by {
+      nonnegative_product_monotonic(CardinalityKeys(), 1 + CardinalityKeysKeys(), U.CardinalityKeys(), 1 + U.CardinalityKeysKeys());
+    }
+    assert VolumeBound() <= U.VolumeBound() by {
+      nonnegative_product_monotonic(Cardinality(), 1 + VolumeBoundKeys(), U.Cardinality(), 1 + U.VolumeBoundKeys());
+    }
+    assert UCardinality() <= U.UCardinality() && UCardinalityKeys() <= U.UCardinalityKeys() &&
+      UCardinalityKeysKeys() <= U.UCardinalityKeysKeys() by {
+      reveal UCardinalityKeys(), UCardinalityKeysKeys(), U.UCardinalityKeys(), U.UCardinalityKeysKeys();
+      subset_cardinality_bound_set(Universe().Keys, U.Universe().Keys);
+      max_by_monotonic(Universe().Keys, U.Universe().Keys, item => |item|);
+      max_by_monotonic(Universe().Keys, U.Universe().Keys, KeyCardinality_map_set_t);
+    }
+    assert UVolumeBoundKeys() <= U.UVolumeBoundKeys() by {
+      nonnegative_product_monotonic(UCardinalityKeys(), 1 + UCardinalityKeysKeys(), U.UCardinalityKeys(), 1 + U.UCardinalityKeysKeys());
+    }
+    assert UVolumeBound() <= U.UVolumeBound() by {
+      nonnegative_product_monotonic(UCardinality(), 1 + UVolumeBoundKeys(), U.UCardinality(), 1 + U.UVolumeBoundKeys());
+    }
+    assert SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+        U.SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) &&
+      LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+        U.LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) by {
+      representation_submap_map_mapset_t(Model(), U.Model(), context.keyWeight, context.innerValueWeight, context.valueWeight);
+    }
+    assert USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+        U.USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) &&
+      ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
+        U.ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) by {
+      representation_submap_map_mapset_t(Universe(), U.Universe(), context.keyWeight, context.innerValueWeight, context.valueWeight);
+    }
+    if U.Init() {
+      assert U.UCardinalityKeys() == U.CardinalityKeys() && U.UCardinalityKeysKeys() == U.CardinalityKeysKeys() by {
+        reveal U.UCardinalityKeys(), U.UCardinalityKeysKeys();
+      }
+      assert U.UVolumeBoundKeys() == U.VolumeBoundKeys();
+      assert U.UVolumeBound() == U.VolumeBound();
+      assert U.USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) ==
+        U.SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight);
+    }
   }
 
   lemma u_volume_bound(count:nat, keys:nat, elements:nat)
