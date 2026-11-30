@@ -6,7 +6,7 @@ include "../Problems/CDPCLemmas.dfy"
 /*
 Reduction Set Cover -> CDPC
 
-Together with TransformationSetCoverToCDPC.dfy and PolynomialCDPC.dfy,
+Together with TransformationSetCoverToCDPC.dfy and CDPCBudgets.dfy,
 demonstrates the NP-hardness of CDPC.
 
 SetCoverToCDPC is the transformation function, which is implemented via a

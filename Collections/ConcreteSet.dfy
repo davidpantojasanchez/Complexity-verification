@@ -440,42 +440,42 @@ class ConcreteSetSetSet<T(==)> extends SetSetSet<T> {
 }
 
 
-method New_Set<T(==)>(ghost counter_in:nat := 0, ghost universe:set<T> := {})
+method NewSet<T(==)>(ghost counter_in:nat := 0, ghost universe:set<T> := {})
     returns (R:Set<T>, ghost counter_out:nat)
   ensures R.Valid()
   ensures R.Model() == {}
   ensures R.Universe() == universe
-  ensures counter_out == counter_in + CostNew_SetFamily()
+  ensures counter_out == counter_in + CostNewSet()
 {
   R := new ConcreteSet({}, universe);
-  counter_out := counter_in + CostNew_SetFamily();
+  counter_out := counter_in + CostNewSet();
 }
 
-method New_SetSet<T(==)>(ghost counter_in:nat := 0, ghost universe:set<set<T>> := {})
+method NewSetSet<T(==)>(ghost counter_in:nat := 0, ghost universe:set<set<T>> := {})
     returns (R:SetSet<T>, ghost counter_out:nat)
   ensures universe == {} ==> R.UCardinality1() == 0
   ensures R.Valid()
   ensures R.Model() == {}
   ensures R.Universe() == universe
-  ensures counter_out == counter_in + CostNew_SetFamily()
+  ensures counter_out == counter_in + CostNewSet()
 {
   R := new ConcreteSetSet({}, universe);
   reveal R.UCardinality1();
-  counter_out := counter_in + CostNew_SetFamily();
+  counter_out := counter_in + CostNewSet();
 }
 
-method New_SetSetSet<T(==)>(ghost counter_in:nat := 0, ghost universe:set<set<set<T>>> := {})
+method NewSetSetSet<T(==)>(ghost counter_in:nat := 0, ghost universe:set<set<set<T>>> := {})
     returns (R:SetSetSet<T>, ghost counter_out:nat)
   ensures universe == {} ==> R.UCardinality1() == 0 && R.UCardinality2() == 0
   ensures universe == {} ==> R.UVolumeBound1() == 0 && R.UVolumeBound2() == 0
   ensures R.Valid()
   ensures R.Model() == {}
   ensures R.Universe() == universe
-  ensures counter_out == counter_in + CostNew_SetFamily()
+  ensures counter_out == counter_in + CostNewSet()
 {
   R := new ConcreteSetSetSet({}, universe);
   reveal R.UCardinality1(), R.UCardinality2();
-  counter_out := counter_in + CostNew_SetFamily();
+  counter_out := counter_in + CostNewSet();
 }
 
 

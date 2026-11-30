@@ -4,7 +4,7 @@ include "../Problems/SetCover.dfy"
 /*
 Reduction Hitting Set -> Set Cover.
 
-Together with TransformationHittingSetToSetCover.dfy and PolynomialSetCover.dfy,
+Together with TransformationHittingSetToSetCover.dfy and SetCoverBudgets.dfy,
 demonstrates the NP-hardness of Set Cover.
 
 HittingSetToSetCover is the transformation function, which is implemented via a

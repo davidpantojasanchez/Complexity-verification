@@ -9,7 +9,7 @@ include "../Foundations/LoopCosts.dfy"
 include "../Arithmetic/CostedArithmetic.dfy"
 
 /*
-Formally demonstrates that the function bounds estabilished in the verifications and 
+Formally demonstrates that the function bounds established in the verifications and 
 transformations (verification time, transformation time, short certificate size, and
 transformation output size) are polynomial, using the generic and reusable IsPolynomial
 and HasPolynomialBound predicates.
@@ -17,7 +17,7 @@ and HasPolynomialBound predicates.
 
 // Main results
 
-lemma budget_verify_set_cover_is_polynomial()
+lemma verify_set_cover_is_polynomial()
   ensures HasPolynomialBound((n:nat) => true, (n:nat) => n, BudgetVerifySetCover, VerifySetCoverBudgetCoefficient, 15)
   ensures IsPolynomial((n:nat) => true, (n:nat) => n, BudgetVerifySetCover)
 {
@@ -31,7 +31,7 @@ lemma set_cover_certificate_size_is_polynomial()
   polynomial_witness((n:nat) => true, (n:nat) => n, BudgetSetCoverCertificateSize, SetCoverCertificateSizeCoefficient, 1);
 }
 
-lemma budget_transform_hitting_set_to_set_cover_is_polynomial()
+lemma transform_hitting_set_to_set_cover_is_polynomial()
   ensures HasPolynomialBound((n:nat) => true, (n:nat) => n, BudgetTransformHittingSetToSetCover, HittingSetToSetCoverBudgetCoefficient, 42)
   ensures IsPolynomial((n:nat) => true, (n:nat) => n, BudgetTransformHittingSetToSetCover)
 {
@@ -50,7 +50,7 @@ lemma hitting_set_to_set_cover_output_size_is_polynomial()
 // Bounds in canonical sizes
 
 // With a short certificate, the verifier budget is bounded in the instance size alone.
-lemma budget_verify_set_cover_short_input_bound<T>(instance:SetSystemInstance<T>, certificate:SetSet<T>, weight:T -> nat)
+lemma verify_set_cover_short_input_bound<T>(instance:SetSystemInstance<T>, certificate:SetSet<T>, weight:T -> nat)
   requires certificate.Size(weight) <= BudgetSetCoverCertificateSize(instance.Size(weight))
   ensures var instanceSize := instance.Size(weight);
     var input := SetCoverInputSize(instance, certificate, weight);
@@ -62,7 +62,7 @@ lemma budget_verify_set_cover_short_input_bound<T>(instance:SetSystemInstance<T>
   polynomial_size_substitution(instanceSize, input, BudgetVerifySetCover(input), 2, 1, VerifySetCoverBudgetCoefficient, 15);
 }
 
-lemma budget_verify_set_cover_input_bound<T>(instance:SetSystemInstance<T>, certificate:SetSet<T>, weight:T -> nat)
+lemma verify_set_cover_input_bound<T>(instance:SetSystemInstance<T>, certificate:SetSet<T>, weight:T -> nat)
   ensures BudgetVerifySetCoverPhase(SetCoverInputSizeBound(instance, certificate, weight)) <=
           BudgetVerifySetCover(SetCoverInputSize(instance, certificate, weight))
 {
@@ -70,7 +70,7 @@ lemma budget_verify_set_cover_input_bound<T>(instance:SetSystemInstance<T>, cert
   var size := SetCoverInputSizeBound(instance, certificate, weight);
   set_cover_input_size_bound_polynomial(instance, certificate, weight);
   set_cover_budget_polynomial(size);
-  polynomial_size_substitution(input, size, BudgetVerifySetCoverPhase(size), 21, 3, 364, 5);
+  polynomial_size_substitution(input, size, BudgetVerifySetCoverPhase(size), 21, 3, 64, 5);
 }
 
 // Every correct certificate is a subset of S. This exact linear result needs
@@ -82,7 +82,7 @@ lemma set_cover_certificate_instance_size_bound<T>(instance:SetSystemInstance<T>
   size_subset_set(certificate.Model(), instance.sets.Model(), member => Size_set(member, weight));
 }
 
-lemma budget_transform_hitting_set_to_set_cover_input_bound<T>(instance:SetSystemInstance<T>, weight:T -> nat)
+lemma transform_hitting_set_to_set_cover_input_bound<T>(instance:SetSystemInstance<T>, weight:T -> nat)
   ensures BudgetTransformHittingSetToSetCoverPhase(instance.SizeBound(weight)) <=
     BudgetTransformHittingSetToSetCover(instance.Size(weight))
 {
@@ -90,10 +90,10 @@ lemma budget_transform_hitting_set_to_set_cover_input_bound<T>(instance:SetSyste
   var size := instance.SizeBound(weight);
   set_system_instance_size_bound_polynomial(instance, weight);
   hitting_set_budget_polynomial(size);
-  polynomial_size_substitution(input, size, BudgetTransformHittingSetToSetCoverPhase(size), 17, 3, 258048, 14);
+  polynomial_size_substitution(input, size, BudgetTransformHittingSetToSetCoverPhase(size), 17, 3, 43008, 14);
 }
 
-lemma hitting_set_output_input_bound<T>(instance:SetSystemInstance<T>, r:SetCoverSetInstance<T>, weight:T -> nat)
+lemma transform_hitting_set_to_set_cover_output_size_bound<T>(instance:SetSystemInstance<T>, r:SetCoverSetInstance<T>, weight:T -> nat)
   requires r.universe.Model() == instance.sets.Model()
   requires r.sets.SizeBound(weight) <= HittingSetConstructionSizeBound(instance.SizeBound(weight))
   requires NatBits(r.k) <= NatBits(instance.k)
@@ -141,48 +141,46 @@ lemma set_system_instance_size_bound_polynomial<T>(instance:SetSystemInstance<T>
 // Polynomial primitive work in the public size envelope; no structural-only
 // bound is reused as a bit-cost theorem.
 lemma set_cover_budget_polynomial(n:nat)
-  ensures BudgetVerifySetCoverPhase(n) <= 364*NatPower(n+1,5)
+  ensures BudgetVerifySetCoverPhase(n) <= 64*NatPower(n+1,5)
 {
-  reveal BudgetVerifySetCoverCore(), BudgetCheckSetCoverCertificateAdmissible(), BudgetIsSubset(), BudgetCheckUniverseElement();
-  budget_primitive_step_polynomial(n);
-  var primitiveBudget := BudgetPrimitiveStep(n);
-  polynomial_product_bound(n,n,5*primitiveBudget,1,70,1,3);
-  polynomial_sum_bound(n,5*primitiveBudget,n*(5*primitiveBudget),70,70,3,4,4);
-  polynomial_product_bound(n,n,BudgetIsSubsetStep(n),1,56,1,3);
-  polynomial_sum_bound(n,primitiveBudget,n*BudgetIsSubsetStep(n),14,56,3,4,4);
-  polynomial_sum_bound(n,4*primitiveBudget,n*BudgetCheckCoverSet(n),56,56,3,4,4);
-  polynomial_product_bound(n,n,BudgetCheckUniverseElement(n),1,112,1,4);
-  polynomial_sum_bound(n,3*primitiveBudget,BudgetIsSubset(n),42,70,3,4,4);
-  polynomial_sum_bound(n,3*primitiveBudget+BudgetIsSubset(n),n*BudgetCheckUniverseElement(n),112,112,4,5,5);
-  polynomial_sum_bound(n,BudgetCheckSetCoverCertificateAdmissible(n),BudgetVerifySetCoverCore(n),140,224,4,5,5);
+  reveal BudgetVerifySetCoverPhase(), BudgetIsSubset(), BudgetCheckUniverseElement();
+  budget_operation_polynomial(n);
+  var primitiveBudget := BudgetOperation(n);
+  polynomial_product_bound(n,n,BudgetIsSubsetStep(n),1,16,1,3);
+  polynomial_sum_bound(n,primitiveBudget,n*BudgetIsSubsetStep(n),4,16,3,4,4);
+  polynomial_product_bound(n,n,BudgetCheckCoverSet(n),1,16,1,3);
+  polynomial_sum_bound(n,4*primitiveBudget,n*BudgetCheckCoverSet(n),16,16,3,4,4);
+  polynomial_product_bound(n,n,BudgetCheckUniverseElement(n),1,32,1,4);
+  polynomial_sum_bound(n,3*primitiveBudget,BudgetIsSubset(n),12,20,3,4,4);
+  polynomial_sum_bound(n,3*primitiveBudget+BudgetIsSubset(n),n*BudgetCheckUniverseElement(n),32,32,4,5,5);
 }
 
 lemma {:isolate_assertions} hitting_set_budget_polynomial(n:nat)
-  ensures BudgetTransformHittingSetToSetCoverPhase(n) <= 258048*NatPower(n+1,14)
+  ensures BudgetTransformHittingSetToSetCoverPhase(n) <= 43008*NatPower(n+1,14)
 {
   var size := HittingSetConstructionSizeBound(n);
-  var primitiveBudget := BudgetPrimitiveStep(size);
+  var primitiveBudget := BudgetOperation(size);
   reveal BudgetBuildIncidenceSet();
   hitting_set_primitive_polynomial(n);
-  polynomial_product_bound(n,4,primitiveBudget,4,12288,0,12);
-  polynomial_product_bound(n,n,6*primitiveBudget,1,6*12288,1,12);
-  polynomial_product_bound(n,n,5*primitiveBudget,1,5*12288,1,12);
-  polynomial_sum_bound(n,4*primitiveBudget,n*(5*primitiveBudget),4*12288,5*12288,12,13,13);
-  polynomial_sum_bound(n,4*primitiveBudget+n*(5*primitiveBudget),2*primitiveBudget,9*12288,2*12288,13,12,13);
-  polynomial_product_bound(n,n,BudgetBuildIncidenceSet(n),1,11*12288,1,13);
+  polynomial_product_bound(n,4,primitiveBudget,4,2048,0,12);
+  polynomial_product_bound(n,n,6*primitiveBudget,1,6*2048,1,12);
+  polynomial_product_bound(n,n,5*primitiveBudget,1,5*2048,1,12);
+  polynomial_sum_bound(n,4*primitiveBudget,n*(5*primitiveBudget),4*2048,5*2048,12,13,13);
+  polynomial_sum_bound(n,4*primitiveBudget+n*(5*primitiveBudget),2*primitiveBudget,9*2048,2*2048,13,12,13);
+  polynomial_product_bound(n,n,BudgetBuildIncidenceSet(n),1,11*2048,1,13);
   polynomial_sum_bound(n,4*primitiveBudget,n*BudgetAddSingletonSourceSet(size),
-    4*12288,6*12288,12,13,14);
+    4*2048,6*2048,12,13,14);
   polynomial_sum_bound(n,4*primitiveBudget+n*BudgetAddSingletonSourceSet(size),
-    n*BudgetBuildIncidenceSet(n),10*12288,11*12288,14,14,14);
+    n*BudgetBuildIncidenceSet(n),10*2048,11*2048,14,14,14);
 }
 
 lemma hitting_set_primitive_polynomial(n:nat)
-  ensures BudgetPrimitiveStep(HittingSetConstructionSizeBound(n)) <= 12288*NatPower(n+1,12)
+  ensures BudgetOperation(HittingSetConstructionSizeBound(n)) <= 2048*NatPower(n+1,12)
 {
   var size := HittingSetConstructionSizeBound(n);
-  budget_primitive_step_polynomial(size);
+  budget_operation_polynomial(size);
   hitting_set_construction_size_bound_polynomial(n);
-  polynomial_size_substitution(n,size,BudgetPrimitiveStep(size),7,4,24,3);
+  polynomial_size_substitution(n,size,BudgetOperation(size),7,4,4,3);
   assert {:fuel NatPower,4} NatPower(8,3) == 512;
 }
 
@@ -237,39 +235,32 @@ ghost function BudgetHittingSetToSetCoverOutputSize(n:nat):nat
 
 // Phase budgets and supporting measures
 
-ghost function BudgetVerifySetCoverPhase(n:nat):nat
-{ BudgetCheckSetCoverCertificateAdmissible(n)+BudgetVerifySetCoverCore(n) }
-
-ghost function {:opaque} BudgetCheckSetCoverCertificateAdmissible(n:nat):(budget:nat)
-  ensures 5*BudgetPrimitiveStep(n) <= budget
-  ensures 5*BudgetPrimitiveStep(n)+n*(5*BudgetPrimitiveStep(n)) <= budget
-{ 5*BudgetPrimitiveStep(n)+n*(5*BudgetPrimitiveStep(n)) }
-
-ghost function {:opaque} BudgetVerifySetCoverCore(n:nat):(budget:nat)
-  ensures 2*BudgetPrimitiveStep(n)+BudgetIsSubset(n) <= budget
-  ensures 3*BudgetPrimitiveStep(n)+BudgetIsSubset(n)+n*BudgetCheckUniverseElement(n) <= budget
-{ 3*BudgetPrimitiveStep(n)+BudgetIsSubset(n)+n*BudgetCheckUniverseElement(n) }
+ghost function {:opaque} BudgetVerifySetCoverPhase(n:nat):(budget:nat)
+  ensures 2*BudgetOperation(n) <= budget
+  ensures 2*BudgetOperation(n)+BudgetIsSubset(n) <= budget
+  ensures 3*BudgetOperation(n)+BudgetIsSubset(n)+n*BudgetCheckUniverseElement(n) <= budget
+{ 3*BudgetOperation(n)+BudgetIsSubset(n)+n*BudgetCheckUniverseElement(n) }
 
 ghost function {:opaque} BudgetIsSubset(n:nat):(budget:nat)
-  ensures BudgetPrimitiveStep(n)+n*BudgetIsSubsetStep(n) <= budget
-{ BudgetPrimitiveStep(n)+n*BudgetIsSubsetStep(n) }
+  ensures BudgetOperation(n)+n*BudgetIsSubsetStep(n) <= budget
+{ BudgetOperation(n)+n*BudgetIsSubsetStep(n) }
 
-ghost function BudgetIsSubsetStep(n:nat):nat { 4*BudgetPrimitiveStep(n) }
+ghost function BudgetIsSubsetStep(n:nat):nat { 4*BudgetOperation(n) }
 
 ghost function {:opaque} BudgetCheckUniverseElement(n:nat):(budget:nat)
-  ensures 4*BudgetPrimitiveStep(n)+n*BudgetCheckCoverSet(n) <= budget
-{ 4*BudgetPrimitiveStep(n)+n*BudgetCheckCoverSet(n) }
+  ensures 4*BudgetOperation(n)+n*BudgetCheckCoverSet(n) <= budget
+{ 4*BudgetOperation(n)+n*BudgetCheckCoverSet(n) }
 
-ghost function BudgetCheckCoverSet(n:nat):nat { 4*BudgetPrimitiveStep(n) }
+ghost function BudgetCheckCoverSet(n:nat):nat { 4*BudgetOperation(n) }
 
 ghost function BudgetTransformHittingSetToSetCoverPhase(n:nat):(budget:nat)
   ensures var size := HittingSetConstructionSizeBound(n);
-    4*BudgetPrimitiveStep(size)+n*BudgetAddSingletonSourceSet(size) <= budget
+    4*BudgetOperation(size)+n*BudgetAddSingletonSourceSet(size) <= budget
   ensures var size := HittingSetConstructionSizeBound(n);
-    4*BudgetPrimitiveStep(size)+n*BudgetBuildIncidenceSet(n) <= budget
+    4*BudgetOperation(size)+n*BudgetBuildIncidenceSet(n) <= budget
 {
   var size := HittingSetConstructionSizeBound(n);
-  var setup := 4*BudgetPrimitiveStep(size);
+  var setup := 4*BudgetOperation(size);
   var singletons := n*BudgetAddSingletonSourceSet(size);
   var incidences := n*BudgetBuildIncidenceSet(n);
   assert setup+singletons <= setup+singletons+incidences;
@@ -284,26 +275,26 @@ ghost function {:opaque} HittingSetConstructionSizeBound(n:nat):(size:nat)
 { RepresentationSizeBound(n*(1+n*(1+n)), SetEntryWidth(n+1)) }
 
 ghost function BudgetAddSingletonSourceSet(size:nat):nat
-{ 6*BudgetPrimitiveStep(size) }
+{ 6*BudgetOperation(size) }
 
 ghost function {:opaque} BudgetBuildIncidenceSet(n:nat):(budget:nat)
   ensures var size := HittingSetConstructionSizeBound(n);
-    4*BudgetPrimitiveStep(size)+n*BudgetAddIncidentSourceSet(size)+2*BudgetPrimitiveStep(size) <= budget
+    4*BudgetOperation(size)+n*BudgetAddIncidentSourceSet(size)+2*BudgetOperation(size) <= budget
 {
   var size := HittingSetConstructionSizeBound(n);
-  4*BudgetPrimitiveStep(size)+n*BudgetAddIncidentSourceSet(size)+2*BudgetPrimitiveStep(size)
+  4*BudgetOperation(size)+n*BudgetAddIncidentSourceSet(size)+2*BudgetOperation(size)
 }
 
 ghost function BudgetAddIncidentSourceSet(size:nat):nat
-{ 5*BudgetPrimitiveStep(size) }
+{ 5*BudgetOperation(size) }
 
 // Constants
 
 // Fixed cost envelope in canonical verifier input size, including the candidate.
-ghost const VerifySetCoverBudgetCoefficient:nat := 364*NatPower(22, 5)
+ghost const VerifySetCoverBudgetCoefficient:nat := 64*NatPower(22, 5)
 
 // Fixed cost envelope in canonical source instance size.
-ghost const HittingSetToSetCoverBudgetCoefficient:nat := 258048*NatPower(18, 14)
+ghost const HittingSetToSetCoverBudgetCoefficient:nat := 43008*NatPower(18, 14)
 
 // Fixed output-size envelope in canonical source instance size.
 ghost const HittingSetToSetCoverOutputSizeCoefficient:nat := 10*NatPower(18, 4)

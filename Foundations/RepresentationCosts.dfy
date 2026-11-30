@@ -35,22 +35,22 @@ ghost function SetEntryWidth(bits:nat):nat { 1+bits }
 ghost function MapEntryWidth(bits:nat):nat { 1+2*bits }
 
 // Weights determine representation sizes; bound is used only for cost proofs.
-datatype SetContext<!E> = BitSetCost(ghost weight:E -> nat, ghost bound:nat := 0)
+datatype SetContext<!E> = SetContext(ghost weight:E -> nat, ghost bound:nat := 0)
 
-datatype MapContext<!K,!V> = BitMapCost(ghost keyWeight:K -> nat, ghost valueWeight:V -> nat, ghost bound:nat := 0)
+datatype MapContext<!K,!V> = MapContext(ghost keyWeight:K -> nat, ghost valueWeight:V -> nat, ghost bound:nat := 0)
 
 // Weights for the atomic key, inner value and outer value of a nested map.
-datatype NestedMapContext<!K,!V,!W> = BitNestedMapCost(ghost keyWeight:K -> nat, ghost innerValueWeight:V -> nat, ghost valueWeight:W -> nat, ghost bound:nat := 0)
+datatype NestedMapContext<!K,!V,!W> = NestedMapContext(ghost keyWeight:K -> nat, ghost innerValueWeight:V -> nat, ghost valueWeight:W -> nat, ghost bound:nat := 0)
 
 // Contexts for compound keys retain the relevant weights and the same proof bound.
 ghost function MapKeyContext<K,V>(context:MapContext<K,V>):SetContext<K>
-{ BitSetCost(context.keyWeight, context.bound) }
+{ SetContext(context.keyWeight, context.bound) }
 
 ghost function NestedMapKeyContext<K,V,W>(context:NestedMapContext<K,V,W>):MapContext<K,V>
-{ BitMapCost(context.keyWeight, context.innerValueWeight, context.bound) }
+{ MapContext(context.keyWeight, context.innerValueWeight, context.bound) }
 
 // Shared budget for a collection step, a factory call or linear arithmetic.
-ghost function {:opaque} BudgetPrimitiveStep(n:nat):(budget:nat)
+ghost function {:opaque} BudgetOperation(n:nat):(budget:nat)
   ensures CostRepresentation(n+1, n, n) <= budget
   ensures CostRepresentation(1, 1) <= budget
   ensures 4*n+3 <= budget
@@ -85,7 +85,7 @@ lemma cost_representation_monotonic(work:nat, size:nat, operandSize:nat,
 // A collection step fits the shared budget when its work and sizes fit the given bound.
 lemma collection_step_bound(work:nat, size:nat, operandSize:nat, bound:nat)
   ensures work <= bound+1 && size <= bound && operandSize <= bound
-    ==> CostRepresentation(work, size, operandSize) <= BudgetPrimitiveStep(bound)
+    ==> CostRepresentation(work, size, operandSize) <= BudgetOperation(bound)
 {
   if work <= bound+1 && size <= bound && operandSize <= bound {
     cost_representation_monotonic(work, size, operandSize, bound+1, bound, bound);
@@ -107,10 +107,10 @@ lemma cost_representation_polynomial(work:nat, size:nat, operandSize:nat,
 }
 
 // The shared budget is cubic in its bound.
-lemma budget_primitive_step_polynomial(n:nat)
-  ensures BudgetPrimitiveStep(n) <= 4*NatPower(n+1, 3)
+lemma budget_operation_polynomial(n:nat)
+  ensures BudgetOperation(n) <= 4*NatPower(n+1, 3)
 {
-  reveal BudgetPrimitiveStep();
+  reveal BudgetOperation();
   cost_representation_polynomial(n+1, n, n, n, 1, 1);
   assert CostRepresentation(1, 1) == 4 by { reveal CostRepresentation(); }
 }

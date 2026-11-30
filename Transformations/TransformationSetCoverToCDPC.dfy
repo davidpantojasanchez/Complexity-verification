@@ -1,4 +1,4 @@
-include "../Polynomial/PolynomialCDPC.dfy"
+include "../Budgets/CDPCBudgets.dfy"
 include "../Problems/CDPCRepresentation.dfy"
 include "../Problems/SetSystemRepresentation.dfy"
 include "../Arithmetic/CostedArithmetic.dfy"
@@ -24,14 +24,14 @@ mathematical reduction in a time bounded by BudgetTransformSetCoverToCDPC.
 (3) is partly* proven with TransformSetCoverToCDPC, which bounds the size of the
 resulting problem with BudgetSetCoverToCDPCOutputSize.
 *Similarly to the rest of the polynomiality proofs, these bounding functions are
-proven polynomial in PolynomialCDPC.dfy.
+proven polynomial in CDPCBudgets.dfy.
 */
 
 // Transformation method that implements the mathematical reduction defined in ReductionSetCoverToCDPC.dfy.
 method {:isolate_assertions} TransformSetCoverToCDPC<T(!new)>(instance:SetSystemInstance<T>, ghost weight:T -> nat)
     returns (r:CDPCSetInstance<T>, ghost counter:nat)
   // Representation in
-  requires instance.universe.Init() && instance.sets.Init()
+  requires instance.universe.DefaultUniverse() && instance.sets.DefaultUniverse()
   // State in
   requires SetCoverValidInstance(instance.Model())
   // Representation out
@@ -67,8 +67,8 @@ method {:isolate_assertions} TransformSetCoverToCDPC<T(!new)>(instance:SetSystem
     r, counter := HandleNontrivialCase(U, source, privateQuestion, cardinalityS, k, weight, n, bits, counter);
   }
   assert 0 < counter <= BudgetTransformSetCoverToCDPCPhase(n, bits);
-  budget_transform_set_cover_to_cdpc_input_bound(instance, weight);
-  cdpc_construction_output_input_bound(instance, r, weight, n, bits);
+  transform_set_cover_to_cdpc_input_bound(instance, weight);
+  transform_set_cover_to_cdpc_output_size_bound(instance, r, weight, n, bits);
 }
 
 // Remove the empty set, reserve it as the private question and count S
@@ -92,9 +92,9 @@ method PrepareSourceSets<T(!new)>(S:SetSet<T>, ghost weight:T -> nat, ghost n:na
   ensures privateQuestion.ULeafBits(weight) <= bits
 {
   S.u_volume_bound(n, n);
-  ghost var context := BitSetCost(weight, CDPCConstructionSizeBound(n, bits));
+  ghost var context := SetContext(weight, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
-  privateQuestion, counter := New_Set(counter_in);
+  privateQuestion, counter := NewSet(counter_in);
   noemptyS, counter := S.Remove(privateQuestion, counter, context);
   cardinalityS, counter := noemptyS.Count(counter, context);
 }
@@ -118,7 +118,7 @@ method AddPrivateQuestion<T(!new)>(
   ensures questions.SizeBound(weight) <= CDPCConstructionSizeBound(n, bits)
 {
   S.u_volume_bound(n, n);
-  ghost var context := BitSetCost(weight, CDPCConstructionSizeBound(n, bits));
+  ghost var context := SetContext(weight, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
   questions := S;
   questions, counter := questions.Add(privateQuestion, counter_in, context);
@@ -143,10 +143,10 @@ method BuildQuestionSets<T(!new)>(
   ensures questions.SizeBound(weight) <= CDPCConstructionSizeBound(n, bits)
   ensures privateQuestions.SizeBound(weight) <= CDPCConstructionSizeBound(n, bits)
 {
-  ghost var context := BitSetCost(weight, CDPCConstructionSizeBound(n, bits));
+  ghost var context := SetContext(weight, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
   questions, counter := AddPrivateQuestion(S, privateQuestion, weight, n, bits, counter_in);
-  privateQuestions, counter := New_SetSet(counter);
+  privateQuestions, counter := NewSetSet(counter);
   privateQuestions, counter := privateQuestions.Add(privateQuestion, counter, context);
   assert privateQuestions.SizeBound(weight) <= CDPCConstructionSizeBound(n, bits) by {
     privateQuestions.u_volume_bound(n, n);
@@ -156,7 +156,7 @@ method BuildQuestionSets<T(!new)>(
 }
 
 // Fixed positive CDPC instance used in the trivial case
-method HandlePositiveCase<T(!new)>(privateQuestion:Set<T>, ghost weight:T -> nat, ghost n:nat, ghost bits:nat, ghost counter_in:nat)
+method {:isolate_assertions} HandlePositiveCase<T(!new)>(privateQuestion:Set<T>, ghost weight:T -> nat, ghost n:nat, ghost bits:nat, ghost counter_in:nat)
     returns (r:CDPCSetInstance<T>, ghost counter:nat)
   requires 1 <= n && NatBits(CDPCConstructionValueBound(n)) <= bits
   requires privateQuestion.ULeafBits(weight) <= bits
@@ -172,17 +172,17 @@ method HandlePositiveCase<T(!new)>(privateQuestion:Set<T>, ghost weight:T -> nat
   ensures counter_in < counter
   ensures counter <= counter_in + BudgetHandlePositiveCase(n, bits)
 {
-  ghost var context := BitSetCost(weight, CDPCConstructionSizeBound(n, bits));
-  ghost var mapContext := BitMapCost(weight, BoolBits, CDPCConstructionSizeBound(n, bits));
-  ghost var fitnessContext := BitNestedMapCost(weight, BoolBits, BoolBits, CDPCConstructionSizeBound(n, bits));
-  ghost var multiplicityContext := BitNestedMapCost(weight, BoolBits, NatBits, CDPCConstructionSizeBound(n, bits));
+  ghost var context := SetContext(weight, CDPCConstructionSizeBound(n, bits));
+  ghost var mapContext := MapContext(weight, BoolBits, CDPCConstructionSizeBound(n, bits));
+  ghost var fitnessContext := NestedMapContext(weight, BoolBits, BoolBits, CDPCConstructionSizeBound(n, bits));
+  ghost var multiplicityContext := NestedMapContext(weight, BoolBits, NatBits, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
   var candidate:Map_Set_T<T, bool>;
-  candidate, counter := New_Map_Set_T(counter_in);
+  candidate, counter := NewMap_Set_T(counter_in);
   candidate, counter := candidate.Insert(privateQuestion, false, counter, mapContext);
 
   var fitness:Map_MapSet_T<T, bool, bool>;
-  fitness, counter := New_Map_MapSet_T(counter);
+  fitness, counter := NewMap_MapSet_T(counter);
   fitness, counter := fitness.Insert(candidate, true, counter, fitnessContext);
   assert fitness.SizeBound(weight, BoolBits, BoolBits) <= CDPCConstructionSizeBound(n, bits) by {
     fitness.u_volume_bound(n, n, n);
@@ -190,7 +190,7 @@ method HandlePositiveCase<T(!new)>(privateQuestion:Set<T>, ghost weight:T -> nat
   }
 
   var multiplicity:Map_MapSet_T<T, bool, nat>;
-  multiplicity, counter := New_Map_MapSet_T(counter);
+  multiplicity, counter := NewMap_MapSet_T(counter);
   multiplicity, counter := multiplicity.Insert(candidate, 1, counter, multiplicityContext);
   assert multiplicity.SizeBound(weight, BoolBits, NatBits) <= CDPCConstructionSizeBound(n, bits) by {
     multiplicity.u_volume_bound(n, n, n);
@@ -198,7 +198,7 @@ method HandlePositiveCase<T(!new)>(privateQuestion:Set<T>, ghost weight:T -> nat
   }
 
   var questions:SetSet<T>;
-  questions, counter := New_SetSet(counter);
+  questions, counter := NewSetSet(counter);
   questions, counter := questions.Add(privateQuestion, counter, context);
   assert questions.SizeBound(weight) <= CDPCConstructionSizeBound(n, bits) by {
     questions.u_volume_bound(n, n);
@@ -207,7 +207,7 @@ method HandlePositiveCase<T(!new)>(privateQuestion:Set<T>, ghost weight:T -> nat
   }
 
   var privateQuestions:SetSet<T>;
-  privateQuestions, counter := New_SetSet(counter);
+  privateQuestions, counter := NewSetSet(counter);
   assert privateQuestions.SizeBound(weight) <= CDPCConstructionSizeBound(n, bits) by {
     privateQuestions.u_volume_bound(n, n);
     privateQuestions.u_size_bound(n*(1+n), bits, weight);
@@ -255,8 +255,8 @@ method {:isolate_assertions} HandleNontrivialCase<T(!new)>(
     var s :| s in S.Model();
     assert s != {} && s <= U.Model();
   }
-  ghost var context := BitSetCost(weight, CDPCConstructionSizeBound(n, bits));
-  ghost var mapContext := BitMapCost(weight, BoolBits, CDPCConstructionSizeBound(n, bits));
+  ghost var context := SetContext(weight, CDPCConstructionSizeBound(n, bits));
+  ghost var mapContext := MapContext(weight, BoolBits, CDPCConstructionSizeBound(n, bits));
   ghost var primitiveBudget := BudgetCDPCConstructionPrimitive(n, bits);
   cdpc_construction_bounds(n, bits);
   var cardinalityU:nat;
@@ -358,10 +358,10 @@ method {:isolate_assertions} BuildElementCandidates<T(!new)>(U:Set<T>, S:SetSet<
   ensures counter_in < counter
   ensures counter <= counter_in + 3*BudgetCDPCConstructionPrimitive(n, bits) + n*BudgetCandidateStep(n, bits)
 {
-  ghost var context := BitSetCost(weight, CDPCConstructionSizeBound(n, bits));
+  ghost var context := SetContext(weight, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
-  fitness, counter := New_Map_MapSet_T(counter_in);
-  multiplicity, counter := New_Map_MapSet_T(counter);
+  fitness, counter := NewMap_MapSet_T(counter_in);
+  multiplicity, counter := NewMap_MapSet_T(counter);
 
   var remainingElements:Set<T> := U;
   var remainingElementsEmpty:bool;
@@ -440,7 +440,7 @@ method {:isolate_assertions} BuildSetCandidates<T(!new)>(U:Set<T>, S:SetSet<T>, 
   ensures counter_in < counter
   ensures counter <= counter_in + BudgetCDPCConstructionPrimitive(n, bits) + n*BudgetSetCandidateStep(n, bits)
 {
-  ghost var context := BitSetCost(weight, CDPCConstructionSizeBound(n, bits));
+  ghost var context := SetContext(weight, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
   fitness := fitness_in;
   multiplicity := multiplicity_in;
@@ -521,8 +521,8 @@ method {:isolate_assertions} AddNullCandidate<T(!new)>(S:SetSet<T>, nullCandidat
   ensures counter_in < counter
   ensures counter <= counter_in + 2*BudgetCDPCConstructionPrimitive(n, bits)
 {
-  ghost var fitnessContext := BitNestedMapCost(weight, BoolBits, BoolBits, CDPCConstructionSizeBound(n, bits));
-  ghost var multiplicityContext := BitNestedMapCost(weight, BoolBits, NatBits, CDPCConstructionSizeBound(n, bits));
+  ghost var fitnessContext := NestedMapContext(weight, BoolBits, BoolBits, CDPCConstructionSizeBound(n, bits));
+  ghost var multiplicityContext := NestedMapContext(weight, BoolBits, NatBits, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
   fitness_in.u_volume_bound(n, n, n);
   multiplicity_in.u_volume_bound(n, n, n);
@@ -585,9 +585,9 @@ method {:isolate_assertions} AddElementCandidate<T(!new)>(
   ensures counter_in < counter
   ensures counter <= counter_in + BudgetCandidateStep(n, bits)
 {
-  ghost var context := BitSetCost(weight, CDPCConstructionSizeBound(n, bits));
-  ghost var fitnessContext := BitNestedMapCost(weight, BoolBits, BoolBits, CDPCConstructionSizeBound(n, bits));
-  ghost var multiplicityContext := BitNestedMapCost(weight, BoolBits, NatBits, CDPCConstructionSizeBound(n, bits));
+  ghost var context := SetContext(weight, CDPCConstructionSizeBound(n, bits));
+  ghost var fitnessContext := NestedMapContext(weight, BoolBits, BoolBits, CDPCConstructionSizeBound(n, bits));
+  ghost var multiplicityContext := NestedMapContext(weight, BoolBits, NatBits, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
   remainingElements_in.within_bound(U, context);
   fitness_in.u_volume_bound(n, n, n);
@@ -682,10 +682,10 @@ method {:isolate_assertions} AddSetCandidate<T(!new)>(
   ensures counter_in < counter
   ensures counter <= counter_in + BudgetSetCandidateStep(n, bits)
 {
-  ghost var context := BitSetCost(weight, CDPCConstructionSizeBound(n, bits));
-  ghost var mapContext := BitMapCost(weight, BoolBits, CDPCConstructionSizeBound(n, bits));
-  ghost var fitnessContext := BitNestedMapCost(weight, BoolBits, BoolBits, CDPCConstructionSizeBound(n, bits));
-  ghost var multiplicityContext := BitNestedMapCost(weight, BoolBits, NatBits, CDPCConstructionSizeBound(n, bits));
+  ghost var context := SetContext(weight, CDPCConstructionSizeBound(n, bits));
+  ghost var mapContext := MapContext(weight, BoolBits, CDPCConstructionSizeBound(n, bits));
+  ghost var fitnessContext := NestedMapContext(weight, BoolBits, BoolBits, CDPCConstructionSizeBound(n, bits));
+  ghost var multiplicityContext := NestedMapContext(weight, BoolBits, NatBits, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
   S.u_volume_bound(n, n);
   remainingSelectedQuestions_in.within_bound(S, context);
@@ -761,11 +761,11 @@ method {:isolate_assertions} BuildCandidateAnswers<T(!new)>(
   ensures counter_in < counter
   ensures counter <= counter_in + 3*BudgetCDPCConstructionPrimitive(n, bits) + n*BudgetQuestionStep(n, bits)
 {
-  ghost var context := BitSetCost(weight, CDPCConstructionSizeBound(n, bits));
-  ghost var mapContext := BitMapCost(weight, BoolBits, CDPCConstructionSizeBound(n, bits));
+  ghost var context := SetContext(weight, CDPCConstructionSizeBound(n, bits));
+  ghost var mapContext := MapContext(weight, BoolBits, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
   S.u_volume_bound(n, n);
-  candidate, counter := New_Map_Set_T(counter_in);
+  candidate, counter := NewMap_Set_T(counter_in);
   var remainingQuestions:SetSet<T> := S;
   var remainingQuestionsEmpty:bool;
   remainingQuestionsEmpty, counter := remainingQuestions.IsEmpty(counter, context);
@@ -842,8 +842,8 @@ method {:isolate_assertions} BuildCandidateAnswerStep<T(!new)>(
   ensures counter_in < counter
   ensures counter <= counter_in + BudgetQuestionStep(n, bits)
 {
-  ghost var context := BitSetCost(weight, CDPCConstructionSizeBound(n, bits));
-  ghost var mapContext := BitMapCost(weight, BoolBits, CDPCConstructionSizeBound(n, bits));
+  ghost var context := SetContext(weight, CDPCConstructionSizeBound(n, bits));
+  ghost var mapContext := MapContext(weight, BoolBits, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
   S.u_volume_bound(n, n);
   remainingQuestions_in.within_bound(S, context);

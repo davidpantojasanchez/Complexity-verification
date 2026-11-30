@@ -370,28 +370,28 @@ class ConcreteMap_Map_T<K(==), V(==), R(==)> extends Map_Map_T<K, V, R> {
 }
 
 
-method New_Map<K(==), V(==)>(ghost counter_in:nat := 0, ghost universe:map<K, V> := map[])
+method NewMap<K(==), V(==)>(ghost counter_in:nat := 0, ghost universe:map<K, V> := map[])
     returns (result:Map<K, V>, ghost counter_out:nat)
   ensures result.Valid()
   ensures result.Model() == map[]
   ensures result.Universe() == universe
-  ensures counter_out == counter_in + CostNew_MapFamily()
+  ensures counter_out == counter_in + CostNewMap()
 {
   result := new ConcreteMap(map[], universe);
-  counter_out := counter_in + CostNew_MapFamily();
+  counter_out := counter_in + CostNewMap();
 }
 
-method New_Map_Map_T<K(==), V(==), R(==)>(ghost counter_in:nat := 0, ghost universe:map<map<K, V>, R> := map[])
+method NewMap_Map_T<K(==), V(==), R(==)>(ghost counter_in:nat := 0, ghost universe:map<map<K, V>, R> := map[])
     returns (result:Map_Map_T<K, V, R>, ghost counter_out:nat)
   ensures universe == map[] ==> result.UCardinalityKeys() == 0
   ensures result.Valid()
   ensures result.Model() == map[]
   ensures result.Universe() == universe
-  ensures counter_out == counter_in + CostNew_MapFamily()
+  ensures counter_out == counter_in + CostNewMap()
 {
   result := new ConcreteMap_Map_T(map[], universe);
   reveal result.UCardinalityKeys();
-  counter_out := counter_in + CostNew_MapFamily();
+  counter_out := counter_in + CostNewMap();
 }
 
 
@@ -577,15 +577,17 @@ class ConcreteMap_Set_T<K(==), V(==)> extends Map_Set_T<K, V> {
 
 }
 
-method New_Map_Set_T<K(==), V(==)>(ghost counter_in:nat := 0) returns (result:Map_Set_T<K, V>, ghost counter_out:nat)
-  ensures result.Init()
-  ensures result.UCardinalityKeys() == 0
-  ensures result.Model() == map[] && result.Universe() == map[]
-  ensures counter_out == counter_in + CostNew_MapFamily()
+method NewMap_Set_T<K(==), V(==)>(ghost counter_in:nat := 0, ghost universe:map<set<K>, V> := map[])
+    returns (result:Map_Set_T<K, V>, ghost counter_out:nat)
+  ensures universe == map[] ==> result.UCardinalityKeys() == 0
+  ensures result.Valid()
+  ensures result.Model() == map[]
+  ensures result.Universe() == universe
+  ensures counter_out == counter_in + CostNewMap()
 {
-  result := new ConcreteMap_Set_T(map[]);
+  result := new ConcreteMap_Set_T(map[], universe);
   reveal result.UCardinalityKeys();
-  counter_out := counter_in + CostNew_MapFamily();
+  counter_out := counter_in + CostNewMap();
 }
 
 class ConcreteMap_MapSet_T<K(==), V(==), R(==)> extends Map_MapSet_T<K, V, R> {
@@ -799,17 +801,17 @@ class ConcreteMap_MapSet_T<K(==), V(==), R(==)> extends Map_MapSet_T<K, V, R> {
 
 }
 
-method New_Map_MapSet_T<K(==), V(==), R(==)>(ghost counter_in:nat := 0)
+method NewMap_MapSet_T<K(==), V(==), R(==)>(ghost counter_in:nat := 0, ghost universe:map<map<set<K>, V>, R> := map[])
     returns (result:Map_MapSet_T<K, V, R>, ghost counter_out:nat)
-  ensures result.Init()
-  ensures result.UCardinalityKeys() == 0
-  ensures result.UCardinalityKeysKeys() == 0
-  ensures result.Model() == map[] && result.Universe() == map[]
-  ensures counter_out == counter_in + CostNew_MapFamily()
+  ensures universe == map[] ==> result.UCardinalityKeys() == 0 && result.UCardinalityKeysKeys() == 0
+  ensures result.Valid()
+  ensures result.Model() == map[]
+  ensures result.Universe() == universe
+  ensures counter_out == counter_in + CostNewMap()
 {
-  result := new ConcreteMap_MapSet_T(map[]);
+  result := new ConcreteMap_MapSet_T(map[], universe);
   reveal result.UCardinalityKeys(), result.UCardinalityKeysKeys();
-  counter_out := counter_in + CostNew_MapFamily();
+  counter_out := counter_in + CostNewMap();
 }
 
 

@@ -13,7 +13,7 @@ include "../Foundations/LoopCosts.dfy"
 include "../Arithmetic/CostedArithmetic.dfy"
 
 /*
-Formally demonstrates that the function bounds estabilished in the verifications and 
+Formally demonstrates that the function bounds established in the verifications and 
 transformations (verification time, transformation time, short certificate size, and
 transformation output size) are polynomial, using the generic and reusable IsPolynomial
 and HasPolynomialBound predicates.
@@ -21,11 +21,11 @@ and HasPolynomialBound predicates.
 
 // Main results
 
-lemma budget_verify_cdpc_is_polynomial()
-  ensures HasPolynomialBound((n:nat) => true, (n:nat) => n, BudgetVerifyCDPC, VerifyCDPCBudgetCoefficient, 21)
+lemma verify_cdpc_is_polynomial()
+  ensures HasPolynomialBound((n:nat) => true, (n:nat) => n, BudgetVerifyCDPC, VerifyCDPCBudgetCoefficient, 18)
   ensures IsPolynomial((n:nat) => true, (n:nat) => n, BudgetVerifyCDPC)
 {
-  polynomial_witness((n:nat) => true, (n:nat) => n, BudgetVerifyCDPC, VerifyCDPCBudgetCoefficient, 21);
+  polynomial_witness((n:nat) => true, (n:nat) => n, BudgetVerifyCDPC, VerifyCDPCBudgetCoefficient, 18);
 }
 
 lemma cdpc_certificate_size_is_polynomial()
@@ -35,7 +35,7 @@ lemma cdpc_certificate_size_is_polynomial()
   polynomial_witness((n:nat) => true, (n:nat) => n, BudgetCDPCCertificateSize, CDPCCertificateSizeCoefficient, 3);
 }
 
-lemma budget_transform_set_cover_to_cdpc_is_polynomial()
+lemma transform_set_cover_to_cdpc_is_polynomial()
   ensures HasPolynomialBound((n:nat) => true, (n:nat) => n, BudgetTransformSetCoverToCDPC, SetCoverToCDPCBudgetCoefficient, 56)
   ensures IsPolynomial((n:nat) => true, (n:nat) => n, BudgetTransformSetCoverToCDPC)
 {
@@ -54,19 +54,19 @@ lemma set_cover_to_cdpc_output_size_is_polynomial()
 // Bounds in canonical sizes
 
 // With a short certificate, the verifier budget is bounded in the instance size alone.
-lemma budget_verify_cdpc_short_input_bound<Q(!new)>(instance:CDPCInstance<Q>, interview:Interview<Q>, weight:Q -> nat)
+lemma verify_cdpc_short_input_bound<Q(!new)>(instance:CDPCInstance<Q>, interview:Interview<Q>, weight:Q -> nat)
   requires interview.Size(weight) <= BudgetCDPCCertificateSize(instance.Size(weight))
   ensures var instanceSize := instance.Size(weight);
     var input := CDPCInputSize(instance, interview, weight);
-    BudgetVerifyCDPC(input) <= VerifyCDPCBudgetCoefficient*NatPower(5, 21)*NatPower(instanceSize+1, 63)
+    BudgetVerifyCDPC(input) <= VerifyCDPCBudgetCoefficient*NatPower(5, 18)*NatPower(instanceSize+1, 54)
 {
   var instanceSize := instance.Size(weight);
   var input := CDPCInputSize(instance, interview, weight);
   weighted_monomial_bound(instanceSize, instanceSize, 1, 3, 1);
-  polynomial_size_substitution(instanceSize, input, BudgetVerifyCDPC(input), 4, 3, VerifyCDPCBudgetCoefficient, 21);
+  polynomial_size_substitution(instanceSize, input, BudgetVerifyCDPC(input), 4, 3, VerifyCDPCBudgetCoefficient, 18);
 }
 
-lemma budget_verify_cdpc_input_bound<Q(!new)>(instance:CDPCInstance<Q>, interview:Interview<Q>, weight:Q -> nat)
+lemma verify_cdpc_input_bound<Q(!new)>(instance:CDPCInstance<Q>, interview:Interview<Q>, weight:Q -> nat)
   ensures var size := CDPCInputSizeBound(instance, interview, weight);
     NatBits(MultiplicityMaximum(instance.multiplicity.Model())) <= size &&
     BudgetVerifyCDPCPhase(size) <= BudgetVerifyCDPC(CDPCInputSize(instance, interview, weight))
@@ -87,7 +87,7 @@ lemma budget_verify_cdpc_input_bound<Q(!new)>(instance:CDPCInstance<Q>, intervie
   }
   cdpc_input_size_bound_polynomial(instance, interview, weight);
   cdpc_budget_polynomial(size);
-  polynomial_size_substitution(input, size, BudgetVerifyCDPCPhase(size), 32, 3, 12000, 7);
+  polynomial_size_substitution(input, size, BudgetVerifyCDPCPhase(size), 32, 3, 672, 6);
 }
 
 lemma cdpc_certificate_instance_size_bound<Q(!new)>(instance:CDPCInstance<Q>, certificate:Interview<Q>, weight:Q -> nat)
@@ -108,8 +108,8 @@ lemma cdpc_certificate_instance_size_bound<Q(!new)>(instance:CDPCInstance<Q>, ce
   polynomial_product_bound(n, nodes, 1+bits, 3, 1, 2, 1);
 }
 
-lemma budget_transform_set_cover_to_cdpc_input_bound<T(!new)>(instance:SetSystemInstance<T>, weight:T -> nat)
-  requires instance.universe.Init() && instance.sets.Init()
+lemma transform_set_cover_to_cdpc_input_bound<T(!new)>(instance:SetSystemInstance<T>, weight:T -> nat)
+  requires instance.universe.DefaultUniverse() && instance.sets.DefaultUniverse()
   ensures BudgetTransformSetCoverToCDPCPhase(instance.universe.Cardinality()+instance.sets.Cardinality()+1,
     CDPCConstructionLeafBound(instance.universe, instance.sets, instance.k, weight)) <=
       BudgetTransformSetCoverToCDPC(instance.Size(weight))
@@ -123,9 +123,9 @@ lemma budget_transform_set_cover_to_cdpc_input_bound<T(!new)>(instance:SetSystem
   polynomial_size_substitution(input, n+bits, BudgetTransformSetCoverToCDPCPhase(n, bits), 12, 4, 2000000, 14);
 }
 
-lemma cdpc_construction_output_input_bound<T(!new)>(
+lemma transform_set_cover_to_cdpc_output_size_bound<T(!new)>(
     instance:SetSystemInstance<T>, r:CDPCSetInstance<T>, weight:T -> nat, n:nat, bits:nat)
-  requires instance.universe.Init() && instance.sets.Init()
+  requires instance.universe.DefaultUniverse() && instance.sets.DefaultUniverse()
   requires n == instance.universe.Cardinality()+instance.sets.Cardinality()+1
   requires bits == CDPCConstructionLeafBound(instance.universe, instance.sets, instance.k, weight)
   requires r.questions.SizeBound(weight) <= CDPCConstructionSizeBound(n, bits)
@@ -168,59 +168,46 @@ lemma {:isolate_assertions} cdpc_input_size_bound_polynomial<Q(!new)>(instance:C
 }
 
 lemma {:isolate_assertions} cdpc_budget_polynomial(n:nat)
-  ensures BudgetVerifyCDPCPhase(n) <= 12000*NatPower(n+1, 7)
+  ensures BudgetVerifyCDPCPhase(n) <= 672*NatPower(n+1, 6)
 {
   reveal BudgetVerifyCDPCPhase();
   cdpc_helper_budget_polynomial(n);
-  polynomial_product_bound(n, n, n, 1, 1, 1, 1);
-  multiplication_associative(2, n, n);
-  nat_multiplication_monotonic(2, n*n, NatPower(n+1, 2));
-  monomial_bound(0, n, 0, 2);
-  assert 2*n*n+1 <= 3*NatPower(n+1, 2);
-  assert 2*n*n+2 <= 4*NatPower(n+1, 2);
-  polynomial_product_bound(n, 2*n*n+2, 3*BudgetPrimitiveStep(n), 4, 66, 2, 3);
-  polynomial_product_bound(n, 2*n*n+1, 6*BudgetPrimitiveStep(n), 3, 132, 2, 3);
-  polynomial_product_bound(n, 2*(2*n*n+1), BudgetCDPCNode(n), 6, 1682, 2, 5);
-  var scan := (2*n*n+2)*(3*BudgetPrimitiveStep(n));
-  var fits := (2*n*n+1)*(6*BudgetPrimitiveStep(n));
-  var tree := (2*(2*n*n+1))*BudgetCDPCNode(n);
-  polynomial_sum_bound(n,2*BudgetPrimitiveStep(n),scan,44,264,3,5,5);
-  polynomial_sum_bound(n,2*BudgetPrimitiveStep(n)+scan,382*NatPower(n+1,5),308,382,5,5,5);
-  polynomial_sum_bound(n,2*BudgetPrimitiveStep(n)+scan+382*NatPower(n+1,5),fits,690,396,5,5,5);
-  polynomial_sum_bound(n,2*BudgetPrimitiveStep(n)+scan+382*NatPower(n+1,5)+fits,tree,1086,10092,5,7,7);
+  polynomial_product_bound(n, n, 6*BudgetOperation(n), 1, 24, 1, 3);
+  polynomial_product_bound(n, 2*n, BudgetCDPCNode(n), 2, 324, 1, 5);
+  polynomial_sum_bound(n, n*(6*BudgetOperation(n)), (2*n)*BudgetCDPCNode(n), 24, 648, 4, 6, 6);
 }
 
 // Fixed polynomial bounds for the helper phase, independent of the input.
 lemma {:isolate_assertions} cdpc_helper_budget_polynomial(n:nat)
-  ensures BudgetPrimitiveStep(n) <= 22*NatPower(n+1, 3)
-  ensures BudgetCDPCSum(n) <= 220*NatPower(n+1, 4)
-  ensures BudgetCDPCFilter(n) <= 198*NatPower(n+1, 4)
-  ensures BudgetCDPCClassification(n) <= 544*NatPower(n+1, 4)
-  ensures BudgetCDPCPrivateQuestion(n) <= 324*NatPower(n+1, 4)
-  ensures BudgetCDPCPrivacy(n) <= 632*NatPower(n+1, 5)
-  ensures BudgetCDPCNode(n) <= 1682*NatPower(n+1, 5)
+  ensures BudgetOperation(n) <= 4*NatPower(n+1, 3)
+  ensures BudgetCDPCSum(n) <= 32*NatPower(n+1, 4)
+  ensures BudgetCDPCFilter(n) <= 28*NatPower(n+1, 4)
+  ensures BudgetCDPCClassification(n) <= 116*NatPower(n+1, 4)
+  ensures BudgetCDPCPrivateQuestion(n) <= 84*NatPower(n+1, 4)
+  ensures BudgetCDPCPrivacy(n) <= 132*NatPower(n+1, 5)
+  ensures BudgetCDPCNode(n) <= 324*NatPower(n+1, 5)
 {
   reveal BudgetCDPCSum(), BudgetCDPCFilter(),
     BudgetCDPCClassification(), BudgetCDPCPrivateQuestion(), BudgetCDPCPrivacy(), BudgetCDPCNode();
-  budget_primitive_step_polynomial(n);
-  polynomial_product_bound(n, n, 7*BudgetPrimitiveStep(n), 1, 154, 1, 3);
-  polynomial_product_bound(n, n, 6*BudgetPrimitiveStep(n), 1, 132, 1, 3);
-  polynomial_sum_bound(n,3*BudgetPrimitiveStep(n),n*(7*BudgetPrimitiveStep(n)),66,154,3,4,4);
-  polynomial_sum_bound(n,3*BudgetPrimitiveStep(n),n*(6*BudgetPrimitiveStep(n)),66,132,3,4,4);
+  budget_operation_polynomial(n);
+  polynomial_product_bound(n, n, 7*BudgetOperation(n), 1, 28, 1, 3);
+  polynomial_product_bound(n, n, 6*BudgetOperation(n), 1, 24, 1, 3);
+  polynomial_sum_bound(n, BudgetOperation(n), n*(7*BudgetOperation(n)), 4, 28, 3, 4, 4);
+  polynomial_sum_bound(n, BudgetOperation(n), n*(6*BudgetOperation(n)), 4, 24, 3, 4, 4);
   polynomial_product_bound(n, 2*n+1, n, 2, 1, 1, 1);
   multiplication_associative(2, 2*n+1, n);
   nat_multiplication_monotonic(2, (2*n+1)*n, 2*NatPower(n+1, 2));
   polynomial_degree_weaken(n, 4+4*(3*n+1), 12, 1, 2);
   polynomial_degree_weaken(n, 4 + 2*(2*n+1)*n + 4*(3*n+1), 26, 2, 3);
   assert BudgetCDPCComparisonArithmetic(n) <= 26*NatPower(n+1, 3);
-  polynomial_sum_bound(n,2*BudgetCDPCSum(n),2*BudgetCDPCComparisonArithmetic(n),440,52,4,3,4);
-  polynomial_sum_bound(n,BudgetCDPCSum(n),2*BudgetCDPCComparisonArithmetic(n),220,52,4,3,4);
-  polynomial_sum_bound(n,BudgetCDPCPrivateQuestion(n),3*BudgetPrimitiveStep(n),324,66,4,3,4);
-  polynomial_product_bound(n, n, BudgetCDPCPrivateQuestion(n)+3*BudgetPrimitiveStep(n), 1, 390, 1, 4);
-  polynomial_sum_bound(n,BudgetCDPCSum(n),BudgetPrimitiveStep(n),220,22,4,3,4);
-  polynomial_sum_bound(n,BudgetCDPCSum(n)+BudgetPrimitiveStep(n),n*(BudgetCDPCPrivateQuestion(n)+3*BudgetPrimitiveStep(n)),242,390,4,5,5);
-  polynomial_sum_bound(n,5*BudgetPrimitiveStep(n),2*BudgetCDPCFilter(n)+BudgetCDPCClassification(n),110,940,3,4,4);
-  polynomial_sum_bound(n,5*BudgetPrimitiveStep(n)+2*BudgetCDPCFilter(n)+BudgetCDPCClassification(n),BudgetCDPCPrivacy(n),1050,632,4,5,5);
+  polynomial_sum_bound(n, 2*BudgetCDPCSum(n), 2*BudgetCDPCComparisonArithmetic(n), 64, 52, 4, 3, 4);
+  polynomial_sum_bound(n, BudgetCDPCSum(n), 2*BudgetCDPCComparisonArithmetic(n), 32, 52, 4, 3, 4);
+  polynomial_sum_bound(n, BudgetCDPCPrivateQuestion(n), 3*BudgetOperation(n), 84, 12, 4, 3, 4);
+  polynomial_product_bound(n, n, BudgetCDPCPrivateQuestion(n)+3*BudgetOperation(n), 1, 96, 1, 4);
+  polynomial_sum_bound(n, BudgetCDPCSum(n), BudgetOperation(n), 32, 4, 4, 3, 4);
+  polynomial_sum_bound(n, BudgetCDPCSum(n)+BudgetOperation(n), n*(BudgetCDPCPrivateQuestion(n)+3*BudgetOperation(n)), 36, 96, 4, 5, 5);
+  polynomial_sum_bound(n, 5*BudgetOperation(n), 2*BudgetCDPCFilter(n)+BudgetCDPCClassification(n), 20, 172, 3, 4, 4);
+  polynomial_sum_bound(n, 5*BudgetOperation(n)+2*BudgetCDPCFilter(n)+BudgetCDPCClassification(n), BudgetCDPCPrivacy(n), 192, 132, 4, 5, 5);
 }
 
 lemma cdpc_short_node_count_bound(n:nat, structural:nat, nodes:nat)
@@ -236,7 +223,7 @@ lemma cdpc_short_node_count_bound(n:nat, structural:nat, nodes:nat)
 // Initialization identifies the ghost universes used by the construction leaf bound
 // with actual input contents. No value bound on k or integer labels is assumed.
 lemma cdpc_construction_scale_polynomial<T(!new)>(instance:SetSystemInstance<T>, weight:T -> nat)
-  requires instance.universe.Init() && instance.sets.Init()
+  requires instance.universe.DefaultUniverse() && instance.sets.DefaultUniverse()
   ensures var n := instance.universe.Cardinality()+instance.sets.Cardinality()+1;
     var input := instance.Size(weight);
     n+CDPCConstructionLeafBound(instance.universe, instance.sets, instance.k, weight) <= 12*NatPower(input+1, 4)
@@ -326,33 +313,6 @@ lemma multiplicity_maximum_bound<Q(!new)>(multiplicity:map<Candidate<Q>, nat>)
   }
 }
 
-// Separate scalar composition from the valid-instance quantifiers.
-lemma {:isolate_assertions} cdpc_admissibility_counter_bound(population:nat, questions:nat, n:nat, countedNodes:nat,
-    base:nat, beforeCount:nat, afterCount:nat, counter:nat)
-  requires population <= n && questions <= n
-  requires base <= 2*BudgetPrimitiveStep(n)
-  requires countedNodes <= 2*population*questions+2
-  requires beforeCount <= base+CostMultiplyNat(2, population)+CostMultiplyNat(2*population, questions)+
-    CostAddNat(2*population*questions, 1)
-  requires afterCount <= beforeCount+countedNodes*BudgetCountInterviewNode(2*population*questions+2, n)
-  requires counter <= afterCount+CostLessEqualNat(countedNodes, 2*population*questions+1)
-  ensures 2*population*questions+1 <= 2*n*n+1
-  ensures counter <= 2*BudgetPrimitiveStep(n)+(2*n*n+2)*(3*BudgetPrimitiveStep(n))+382*NatPower(n+1, 5)
-{
-  var limit := 2*population*questions+1;
-  nat_bits_monotonic(countedNodes, limit+1);
-  nat_multiplication_monotonic(BudgetCountInterviewNode(limit+1, n), countedNodes, limit+1);
-  var primitiveBudget := BudgetPrimitiveStep(n);
-  assert counter <= 2*primitiveBudget+BudgetCDPCAdmissibility(population, questions, n);
-  assert BudgetCDPCAdmissibility(population, questions, n) ==
-    (limit+1)*(3*primitiveBudget)+BudgetCDPCAdmissibilityArithmetic(population, questions) by {
-    reveal BudgetCountInterviewNode(), BudgetCDPCAdmissibilityArithmetic();
-  }
-  nonnegative_product_monotonic(population, questions, n, n);
-  nat_multiplication_monotonic(3*primitiveBudget, limit+1, 2*n*n+2);
-  budget_cdpc_admissibility_arithmetic_polynomial(population, questions, n);
-}
-
 lemma budget_cdpc_tree_bound(nodes:nat, limit:nat, n:nat)
   requires nodes <= limit
   ensures BudgetCDPCTree(nodes, n) <= (2*limit)*BudgetCDPCNode(n)
@@ -395,43 +355,6 @@ lemma cdpc_sum_step_bound(sum:nat, previous:nat, processed:nat, count:nat, maxim
   linear_loop_budget_step(0, maximum, processed);
   linear_loop_budget_bound(0, maximum, processed+1, count);
   cdpc_sum_bits_from_count(sum, count, maximum);
-}
-
-lemma {:isolate_assertions} budget_cdpc_admissibility_arithmetic_polynomial(population:nat, questions:nat, n:nat)
-  requires population <= n && questions <= n
-  ensures BudgetCDPCAdmissibilityArithmetic(population, questions) <= 382*NatPower(n+1, 5)
-{
-  var limit := 2*population*questions+1;
-  assert BudgetCDPCAdmissibilityArithmetic(population, questions) <= 382*NatPower(n+1, 4) by {
-    reveal BudgetCDPCAdmissibilityArithmetic();
-    polynomial_product_bound(n, population, questions, 1, 1, 1, 1);
-    var square := NatPower(n+1, 2);
-    assert 1 <= square;
-    assert limit <= 2*square+1;
-    nat_bits_linear_bound(population);
-    nat_bits_linear_bound(2*population);
-    nat_bits_linear_bound(questions);
-    nat_bits_linear_bound(2*population*questions);
-    nat_bits_linear_bound(limit);
-    nat_bits_linear_bound(limit+1);
-    assert NatBits(2) == 2 && NatBits(1) == 1 by { reveal NatBits(); }
-    polynomial_product_bound(n, NatBits(2*population), NatBits(questions), 2, 1, 1, 1);
-    assert CostMultiplyNat(2, population) <= 3*NatPower(n+1, 1);
-    polynomial_degree_weaken(n, CostMultiplyNat(2, population), 3, 1, 2);
-    assert CostMultiplyNat(2*population, questions) <= 3*square;
-    assert CostAddNat(2*population*questions, 1) <= 7*square;
-    assert CostMultiplyNat(2, population)+CostMultiplyNat(2*population, questions)+CostAddNat(2*population*questions, 1) <= 16*square;
-    assert NatBits(limit+1) <= 5*square;
-    assert BudgetCountInterviewArithmetic(limit+1) <= 89*square;
-    assert limit+1 <= 4*square;
-    polynomial_product_bound(n, limit+1, BudgetCountInterviewArithmetic(limit+1), 4, 89, 2, 2);
-    assert NatBits(limit) <= 4*square;
-    assert CostLessEqualNat(limit+1, limit) <= 10*square;
-    polynomial_degree_weaken(n, CostMultiplyNat(2, population)+CostMultiplyNat(2*population, questions)+CostAddNat(2*population*questions, 1), 16, 2, 4);
-    polynomial_degree_weaken(n, CostLessEqualNat(limit+1, limit), 10, 2, 4);
-    assert BudgetCDPCAdmissibilityArithmetic(population, questions) <= 382*NatPower(n+1, 4);
-  }
-  polynomial_degree_weaken(n, BudgetCDPCAdmissibilityArithmetic(population, questions), 382, 4, 5);
 }
 
 // Bound intermediate values, growing representations and primitive charges.
@@ -478,7 +401,7 @@ lemma cdpc_construction_multiplicity_bound(previous:nat, omega:nat, processed:na
 // Public budgets in canonical sizes
 
 ghost function BudgetVerifyCDPC(n:nat):nat
-{ VerifyCDPCBudgetCoefficient*NatPower(n+1, 21) }
+{ VerifyCDPCBudgetCoefficient*NatPower(n+1, 18) }
 
 ghost function BudgetCDPCCertificateSize(n:nat):nat
 { CDPCCertificateSizeCoefficient*NatPower(n+1, 3) }
@@ -492,32 +415,27 @@ ghost function BudgetSetCoverToCDPCOutputSize(n:nat):nat
 // Phase budgets and supporting measures
 
 ghost function {:opaque} BudgetVerifyCDPCPhase(n:nat):(budget:nat)
-  ensures 2*BudgetPrimitiveStep(n)+(2*n*n+2)*(3*BudgetPrimitiveStep(n))+382*NatPower(n+1, 5) <= budget
-  ensures 2*BudgetPrimitiveStep(n)+(2*n*n+2)*(3*BudgetPrimitiveStep(n))+382*NatPower(n+1, 5)+
-    (2*n*n+1)*(6*BudgetPrimitiveStep(n)) <= budget
-  ensures 2*BudgetPrimitiveStep(n)+(2*n*n+2)*(3*BudgetPrimitiveStep(n))+382*NatPower(n+1, 5)+
-    (2*n*n+1)*(6*BudgetPrimitiveStep(n))+(2*(2*n*n+1))*BudgetCDPCNode(n) <= budget
+  ensures n*(6*BudgetOperation(n)) <= budget
+  ensures n*(6*BudgetOperation(n))+(2*n)*BudgetCDPCNode(n) <= budget
 {
-  var limit:nat := 2*n*n+1;
-  2*BudgetPrimitiveStep(n)+(limit+1)*(3*BudgetPrimitiveStep(n))+382*NatPower(n+1, 5)+
-  limit*(6*BudgetPrimitiveStep(n))+(2*limit)*BudgetCDPCNode(n)
+  n*(6*BudgetOperation(n))+(2*n)*BudgetCDPCNode(n)
 }
 
 ghost function {:opaque} BudgetCDPCNode(n:nat):(budget:nat)
-  ensures 5*BudgetPrimitiveStep(n)+2*BudgetCDPCFilter(n)+BudgetCDPCClassification(n)+BudgetCDPCPrivacy(n) <= budget
-{ 5*BudgetPrimitiveStep(n)+2*BudgetCDPCFilter(n)+BudgetCDPCClassification(n)+BudgetCDPCPrivacy(n) }
+  ensures 5*BudgetOperation(n)+2*BudgetCDPCFilter(n)+BudgetCDPCClassification(n)+BudgetCDPCPrivacy(n) <= budget
+{ 5*BudgetOperation(n)+2*BudgetCDPCFilter(n)+BudgetCDPCClassification(n)+BudgetCDPCPrivacy(n) }
 
 ghost function {:opaque} BudgetCDPCFilter(n:nat):(budget:nat)
-  ensures 3*BudgetPrimitiveStep(n)+n*(6*BudgetPrimitiveStep(n)) <= budget
-{ 3*BudgetPrimitiveStep(n)+n*(6*BudgetPrimitiveStep(n)) }
+  ensures BudgetOperation(n)+n*(6*BudgetOperation(n)) <= budget
+{ BudgetOperation(n)+n*(6*BudgetOperation(n)) }
 
 ghost function {:opaque} BudgetCDPCClassification(n:nat):(budget:nat)
   ensures 2*BudgetCDPCSum(n)+2*BudgetCDPCComparisonArithmetic(n) <= budget
 { 2*BudgetCDPCSum(n)+2*BudgetCDPCComparisonArithmetic(n) }
 
 ghost function {:opaque} BudgetCDPCSum(n:nat):(budget:nat)
-  ensures 3*BudgetPrimitiveStep(n)+n*(7*BudgetPrimitiveStep(n)) <= budget
-{ 3*BudgetPrimitiveStep(n)+n*(7*BudgetPrimitiveStep(n)) }
+  ensures BudgetOperation(n)+n*(7*BudgetOperation(n)) <= budget
+{ BudgetOperation(n)+n*(7*BudgetOperation(n)) }
 
 // Rational comparison includes cross-products and comparisons at their actual
 // operand lengths. n bounds both stored thresholds and population lengths.
@@ -525,8 +443,8 @@ ghost function BudgetCDPCComparisonArithmetic(n:nat):nat
 { 4 + 2*(2*n+1)*n + 4*(3*n+1) }
 
 ghost function {:opaque} BudgetCDPCPrivacy(n:nat):(budget:nat)
-  ensures BudgetCDPCSum(n)+BudgetPrimitiveStep(n)+n*(BudgetCDPCPrivateQuestion(n)+3*BudgetPrimitiveStep(n)) <= budget
-{ BudgetCDPCSum(n)+BudgetPrimitiveStep(n)+n*(BudgetCDPCPrivateQuestion(n)+3*BudgetPrimitiveStep(n)) }
+  ensures BudgetCDPCSum(n)+BudgetOperation(n)+n*(BudgetCDPCPrivateQuestion(n)+3*BudgetOperation(n)) <= budget
+{ BudgetCDPCSum(n)+BudgetOperation(n)+n*(BudgetCDPCPrivateQuestion(n)+3*BudgetOperation(n)) }
 
 ghost function {:opaque} BudgetCDPCPrivateQuestion(n:nat):(budget:nat)
   ensures BudgetCDPCSum(n)+2*BudgetCDPCComparisonArithmetic(n) <= budget
@@ -548,8 +466,8 @@ ghost function BudgetTransformSetCoverToCDPCPhase(n:nat, bits:nat):nat
 ghost function {:opaque} BudgetCDPCConstructionPrimitive(n:nat, bits:nat):(budget:nat)
   ensures CostRepresentation(2*CDPCConstructionSizeBound(n, bits)+1,
     CDPCConstructionSizeBound(n, bits), CDPCConstructionSizeBound(n, bits)) <= budget
-  ensures CostNew_SetFamily() <= budget
-  ensures CostNew_MapFamily() <= budget
+  ensures CostNewSet() <= budget
+  ensures CostNewMap() <= budget
   ensures BudgetNatArithmetic(CDPCConstructionValueBound(n)) <= budget
   ensures 2*bits+1 <= budget
 {
@@ -601,30 +519,6 @@ ghost function {:opaque} CDPCConstructionLeafBound<T(!new)>(U:Set<T>, S:SetSet<T
   NatBits(CDPCConstructionValueBound(U.Cardinality()+S.Cardinality()+1))
 }
 
-// Three tree accesses and a conservative budget for local scalar arithmetic.
-ghost function {:opaque} BudgetCountInterviewNode(bound:nat, n:nat):(budget:nat)
-  ensures BudgetCountInterviewArithmetic(bound)+3*BudgetPrimitiveStep(n) <= budget
-{ 3*BudgetPrimitiveStep(n)+BudgetCountInterviewArithmetic(bound) }
-
-ghost function BudgetCountInterviewArithmetic(bound:nat):nat
-{ 1 + 8*(1+2*NatBits(bound)) }
-
-ghost function BudgetCDPCAdmissibility(population:nat, questions:nat, n:nat):nat
-{
-  var limit := 2*population*questions+1;
-  CostMultiplyNat(2, population)+CostMultiplyNat(2*population, questions)+
-  CostAddNat(2*population*questions, 1)+
-  (limit+1)*BudgetCountInterviewNode(limit+1, n)+CostLessEqualNat(limit+1, limit)
-}
-
-ghost function {:opaque} BudgetCDPCAdmissibilityArithmetic(population:nat, questions:nat):nat
-{
-  var limit := 2*population*questions+1;
-  CostMultiplyNat(2, population) + CostMultiplyNat(2*population, questions) +
-  CostAddNat(2*population*questions, 1) +
-  (limit+1)*BudgetCountInterviewArithmetic(limit+1) + CostLessEqualNat(limit+1, limit)
-}
-
 // One core check per node and one branch check per nonroot node.
 // The zero case keeps the scalar budget total on nat.
 ghost function BudgetCDPCTree(nodes:nat, n:nat):nat
@@ -646,7 +540,7 @@ ghost function BudgetHandlePositiveCase(n:nat, bits:nat):nat
 // Constants
 
 // Fixed cost envelope in canonical verifier input size, including the candidate.
-ghost const VerifyCDPCBudgetCoefficient:nat := 12000*NatPower(33, 7)
+ghost const VerifyCDPCBudgetCoefficient:nat := 672*NatPower(33, 6)
 
 // Fixed cost envelope in canonical source instance size.
 ghost const SetCoverToCDPCBudgetCoefficient:nat := 2000000*NatPower(13, 14)

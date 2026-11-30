@@ -11,7 +11,7 @@ with the NP-complexity of Set Cover, Hitting Set and CDPC as case studies.
 | `Verifications/` | Certificate checkers and their proofs. |
 | `Reductions/` | Mathematical reductions. |
 | `Transformations/` | Executable problem transformations. |
-| `Polynomial/` | Problem-specific cost budgets, polynomial bounds, and input/output bridges. |
+| `Budgets/` | Problem-specific cost budgets, polynomial bounds, and input/output bridges. |
 | `Collections/` | Collection traits and concrete implementations. |
 | `Arithmetic/` | Scalar arithmetic, binary lengths and costed native operations. |
 | `Foundations/` | Shared ghost models, representation contexts and mathematical/cost proofs. |

@@ -30,7 +30,7 @@ trait MapFamily<K, V> {
   ghost function Keys():set<K> { Model().Keys }
   ghost function Values():set<V> { Model().Values }
 
-  ghost predicate Init() {
+  ghost predicate DefaultUniverse() {
     Valid() && Model() == Universe()
   }
 
@@ -138,7 +138,7 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
   ghost function Cost(work:nat, context:MapContext<T0,T1>, operandSize:nat := 0):(cost:nat)
     ensures
       (work <= context.bound+1 && SizeBound(context.keyWeight, context.valueWeight) <= context.bound && operandSize <= context.bound)
-      ==> (cost <= BudgetPrimitiveStep(context.bound))
+      ==> (cost <= BudgetOperation(context.bound))
   {
     var size := Size(context.keyWeight, context.valueWeight);
     collection_step_bound(work, size, operandSize, context.bound);
@@ -252,7 +252,7 @@ trait Map<T0(==), T1(==)> extends MapFamily<T0, T1> {
     ensures USizeBound(context.keyWeight, context.valueWeight) <= U.USizeBound(context.keyWeight, context.valueWeight)
     ensures LeafBits(context.keyWeight, context.valueWeight) <= U.LeafBits(context.keyWeight, context.valueWeight)
     ensures ULeafBits(context.keyWeight, context.valueWeight) <= U.ULeafBits(context.keyWeight, context.valueWeight)
-    ensures U.Init() ==> (UCardinality() <= U.Cardinality() && UVolumeBound() <= U.VolumeBound() &&
+    ensures U.DefaultUniverse() ==> (UCardinality() <= U.Cardinality() && UVolumeBound() <= U.VolumeBound() &&
       USizeBound(context.keyWeight, context.valueWeight) <= U.SizeBound(context.keyWeight, context.valueWeight) &&
       ULeafBits(context.keyWeight, context.valueWeight) <= U.LeafBits(context.keyWeight, context.valueWeight))
   {
@@ -355,7 +355,7 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
   ghost function Cost(work:nat, context:NestedMapContext<T0,T1,T2>, operandSize:nat := 0):(cost:nat)
     ensures
       (work <= context.bound+1 && SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <= context.bound && operandSize <= context.bound)
-      ==> (cost <= BudgetPrimitiveStep(context.bound))
+      ==> (cost <= BudgetOperation(context.bound))
   {
     var size := Size(context.keyWeight, context.innerValueWeight, context.valueWeight);
     collection_step_bound(work, size, operandSize, context.bound);
@@ -487,7 +487,7 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
       U.LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight)
     ensures ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
       U.ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight)
-    ensures U.Init() ==> (UCardinality() <= U.Cardinality() && UCardinalityKeys() <= U.CardinalityKeys() &&
+    ensures U.DefaultUniverse() ==> (UCardinality() <= U.Cardinality() && UCardinalityKeys() <= U.CardinalityKeys() &&
       UVolumeBound() <= U.VolumeBound() && UVolumeBoundKeys() <= U.VolumeBoundKeys() &&
       USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
         U.SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) &&
@@ -521,7 +521,7 @@ trait Map_Map_T<T0(==), T1(==), T2(==)> extends MapFamily<map<T0, T1>, T2> {
         U.ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) by {
       representation_submap_map_map_t(Universe(), U.Universe(), context.keyWeight, context.innerValueWeight, context.valueWeight);
     }
-    if U.Init() {
+    if U.DefaultUniverse() {
       assert U.UCardinalityKeys() == U.CardinalityKeys() by { reveal U.UCardinalityKeys(); }
       assert U.USizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) ==
         U.SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight);
@@ -636,7 +636,7 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
   ghost function Cost(work:nat, context:MapContext<K,V>, operandSize:nat := 0):(cost:nat)
     ensures
       (work <= context.bound+1 && SizeBound(context.keyWeight, context.valueWeight) <= context.bound && operandSize <= context.bound)
-      ==> (cost <= BudgetPrimitiveStep(context.bound))
+      ==> (cost <= BudgetOperation(context.bound))
   {
     var size := Size(context.keyWeight, context.valueWeight);
     collection_step_bound(work, size, operandSize, context.bound);
@@ -759,7 +759,7 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
     ensures USizeBound(context.keyWeight, context.valueWeight) <= U.USizeBound(context.keyWeight, context.valueWeight)
     ensures LeafBits(context.keyWeight, context.valueWeight) <= U.LeafBits(context.keyWeight, context.valueWeight)
     ensures ULeafBits(context.keyWeight, context.valueWeight) <= U.ULeafBits(context.keyWeight, context.valueWeight)
-    ensures U.Init() ==> (UCardinality() <= U.Cardinality() && UCardinalityKeys() <= U.CardinalityKeys() &&
+    ensures U.DefaultUniverse() ==> (UCardinality() <= U.Cardinality() && UCardinalityKeys() <= U.CardinalityKeys() &&
       UVolumeBound() <= U.VolumeBound() && UVolumeBoundKeys() <= U.VolumeBoundKeys() &&
       USizeBound(context.keyWeight, context.valueWeight) <= U.SizeBound(context.keyWeight, context.valueWeight) &&
       ULeafBits(context.keyWeight, context.valueWeight) <= U.LeafBits(context.keyWeight, context.valueWeight))
@@ -787,7 +787,7 @@ trait Map_Set_T<K(==), V(==)> extends MapFamily<set<K>, V> {
       ULeafBits(context.keyWeight, context.valueWeight) <= U.ULeafBits(context.keyWeight, context.valueWeight) by {
       representation_submap_map_set_t(Universe(), U.Universe(), context.keyWeight, context.valueWeight);
     }
-    if U.Init() {
+    if U.DefaultUniverse() {
       assert U.UCardinalityKeys() == U.CardinalityKeys() by { reveal U.UCardinalityKeys(); }
       assert U.USizeBound(context.keyWeight, context.valueWeight) == U.SizeBound(context.keyWeight, context.valueWeight);
     }
@@ -912,7 +912,7 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
   ghost function Cost(work:nat, context:NestedMapContext<K,V,R>, operandSize:nat := 0):(cost:nat)
     ensures
       (work <= context.bound+1 && SizeBound(context.keyWeight, context.innerValueWeight, context.valueWeight) <= context.bound && operandSize <= context.bound)
-      ==> (cost <= BudgetPrimitiveStep(context.bound))
+      ==> (cost <= BudgetOperation(context.bound))
   {
     var size := Size(context.keyWeight, context.innerValueWeight, context.valueWeight);
     collection_step_bound(work, size, operandSize, context.bound);
@@ -1053,7 +1053,7 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
       U.LeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight)
     ensures ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) <=
       U.ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight)
-    ensures U.Init() ==> (UCardinality() <= U.Cardinality() && UCardinalityKeys() <= U.CardinalityKeys() &&
+    ensures U.DefaultUniverse() ==> (UCardinality() <= U.Cardinality() && UCardinalityKeys() <= U.CardinalityKeys() &&
       UCardinalityKeysKeys() <= U.CardinalityKeysKeys() &&
       UVolumeBound() <= U.VolumeBound() && UVolumeBoundKeys() <= U.VolumeBoundKeys() &&
       UVolumeBoundKeysKeys() <= U.VolumeBoundKeysKeys() &&
@@ -1099,7 +1099,7 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
         U.ULeafBits(context.keyWeight, context.innerValueWeight, context.valueWeight) by {
       representation_submap_map_mapset_t(Universe(), U.Universe(), context.keyWeight, context.innerValueWeight, context.valueWeight);
     }
-    if U.Init() {
+    if U.DefaultUniverse() {
       assert U.UCardinalityKeys() == U.CardinalityKeys() && U.UCardinalityKeysKeys() == U.CardinalityKeysKeys() by {
         reveal U.UCardinalityKeys(), U.UCardinalityKeysKeys();
       }
@@ -1141,5 +1141,5 @@ trait Map_MapSet_T<K(==), V(==), R(==)> extends MapFamily<map<set<K>, V>, R> {
 
 
 // Construction cost for all map shapes, independent of key and value types
-ghost function CostNew_MapFamily():nat
+ghost function CostNewMap():nat
 { CostRepresentation(1, 1) }

@@ -60,12 +60,12 @@ trait SetFamily<E, T> {
     ensures 1 <= bits
 
   // Used as a precondition to guarantee that the collection's ghost instrumentation is valid at initialization.
-  ghost predicate Init() {
+  ghost predicate DefaultUniverse() {
     Valid() && Model() == Universe()
   }
 
   // Indicates that this collection's model and universe are included in those of a reference.
-  // Used in loops that traverse a collection (even when filtered/not Init) or build subsets
+  // Used in loops that traverse a collection (even when filtered/not DefaultUniverse) or build subsets
   // within a known reference, inheriting both model and universe bounds.
   ghost predicate Within(reference:SetFamily<E, T>) {
     Valid() && reference.Valid() &&
@@ -91,7 +91,7 @@ trait SetFamily<E, T> {
   ghost function Cost(work:nat, context:SetContext<T>, operandSize:nat := 0):(cost:nat)
     ensures
       (work <= context.bound+1 && SizeBound(context.weight) <= context.bound && operandSize <= context.bound)
-      ==> (cost <= BudgetPrimitiveStep(context.bound))
+      ==> (cost <= BudgetOperation(context.bound))
   {
     var size := Size(context.weight);
     collection_step_bound(work, size, operandSize, context.bound);
@@ -270,7 +270,7 @@ trait Set<T(==)> extends SetFamily<T, T> {
     ensures VolumeBound() <= U.VolumeBound() && UVolumeBound() <= U.UVolumeBound()
     ensures SizeBound(context.weight) <= U.SizeBound(context.weight) && USizeBound(context.weight) <= U.USizeBound(context.weight)
     ensures LeafBits(context.weight) <= U.LeafBits(context.weight) && ULeafBits(context.weight) <= U.ULeafBits(context.weight)
-    ensures U.Init() ==> (UCardinality() <= U.Cardinality() && UVolumeBound() <= U.VolumeBound() &&
+    ensures U.DefaultUniverse() ==> (UCardinality() <= U.Cardinality() && UVolumeBound() <= U.VolumeBound() &&
       USizeBound(context.weight) <= U.SizeBound(context.weight) && ULeafBits(context.weight) <= U.LeafBits(context.weight))
   {
     representation_subset_set(Model(), U.Model(), context.weight);
@@ -439,7 +439,7 @@ trait SetSet<T(==)> extends SetFamily<set<T>, T> {
     ensures VolumeBound1() <= U.VolumeBound1() && UVolumeBound1() <= U.UVolumeBound1()
     ensures SizeBound(context.weight) <= U.SizeBound(context.weight) && USizeBound(context.weight) <= U.USizeBound(context.weight)
     ensures LeafBits(context.weight) <= U.LeafBits(context.weight) && ULeafBits(context.weight) <= U.ULeafBits(context.weight)
-    ensures U.Init() ==> (UCardinality() <= U.Cardinality() && UCardinality1() <= U.Cardinality1() &&
+    ensures U.DefaultUniverse() ==> (UCardinality() <= U.Cardinality() && UCardinality1() <= U.Cardinality1() &&
       UVolumeBound() <= U.VolumeBound() && UVolumeBound1() <= U.VolumeBound1() &&
       USizeBound(context.weight) <= U.SizeBound(context.weight) && ULeafBits(context.weight) <= U.LeafBits(context.weight))
   {
@@ -653,7 +653,7 @@ trait SetSetSet<T(==)> extends SetFamily<set<set<T>>, T> {
     ensures VolumeBound2() <= U.VolumeBound2() && UVolumeBound2() <= U.UVolumeBound2()
     ensures SizeBound(context.weight) <= U.SizeBound(context.weight) && USizeBound(context.weight) <= U.USizeBound(context.weight)
     ensures LeafBits(context.weight) <= U.LeafBits(context.weight) && ULeafBits(context.weight) <= U.ULeafBits(context.weight)
-    ensures U.Init() ==> (UCardinality() <= U.Cardinality() && UCardinality1() <= U.Cardinality1() && UCardinality2() <= U.Cardinality2() &&
+    ensures U.DefaultUniverse() ==> (UCardinality() <= U.Cardinality() && UCardinality1() <= U.Cardinality1() && UCardinality2() <= U.Cardinality2() &&
       UVolumeBound() <= U.VolumeBound() && UVolumeBound1() <= U.VolumeBound1() && UVolumeBound2() <= U.VolumeBound2() &&
       USizeBound(context.weight) <= U.SizeBound(context.weight) && ULeafBits(context.weight) <= U.LeafBits(context.weight))
   {
@@ -703,5 +703,5 @@ trait SetSetSet<T(==)> extends SetFamily<set<set<T>>, T> {
 
 
 // Construction cost for Set, SetSet and SetSetSet, independent of element type.
-ghost function CostNew_SetFamily():nat
+ghost function CostNewSet():nat
 { CostRepresentation(1, 1) }

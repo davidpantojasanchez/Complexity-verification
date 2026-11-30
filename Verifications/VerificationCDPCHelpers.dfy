@@ -1,4 +1,4 @@
-include "../Polynomial/PolynomialCDPC.dfy"
+include "../Budgets/CDPCBudgets.dfy"
 include "../Problems/CDPCRepresentation.dfy"
 include "../Foundations/ExactCollectionSizes.dfy"
 include "../Foundations/CollectionLaws.dfy"
@@ -74,7 +74,7 @@ method {:isolate_assertions} CheckPrivateSafe<Q(!new)>(
   requires candidates.Valid()
   requires multiplicity.Valid()
   requires candidates.Keys() <= multiplicity.Keys()
-  requires privateQuestions.Init()
+  requires privateQuestions.DefaultUniverse()
   // State in
   requires privateQuestions.SizeBound(weight) <= n
   requires candidates.SizeBound(weight, BoolBits, BoolBits) <= n
@@ -90,7 +90,7 @@ method {:isolate_assertions} CheckPrivateSafe<Q(!new)>(
   ensures counter_in < counter
   ensures counter <= counter_in + BudgetCDPCPrivacy(n)
 {
-  ghost var context := BitSetCost(weight, n);
+  ghost var context := SetContext(weight, n);
   var totalSum:nat;
   totalSum, counter := ComputeMultiplicitySum(
     candidates, multiplicity, maximum, n, weight, counter_in);
@@ -100,8 +100,8 @@ method {:isolate_assertions} CheckPrivateSafe<Q(!new)>(
   empty, counter := remaining.IsEmpty(counter, context);
   accepted := true;
 
-  ghost var baseBudget := BudgetCDPCSum(n) + BudgetPrimitiveStep(n);
-  ghost var stepBudget := BudgetCDPCPrivateQuestion(n) + 3*BudgetPrimitiveStep(n);
+  ghost var baseBudget := BudgetCDPCSum(n) + BudgetOperation(n);
+  ghost var stepBudget := BudgetCDPCPrivateQuestion(n) + 3*BudgetOperation(n);
   assert counter <= counter_in + baseBudget;
   linear_loop_budget_zero(baseBudget, stepBudget);
   while !empty
@@ -227,16 +227,13 @@ method {:isolate_assertions} FilterCandidateMap<Q(!new)>(
   ensures counter <= counter_in +
     BudgetCDPCFilter(n)
 {
-  ghost var context := BitNestedMapCost(weight, BoolBits, BoolBits, n);
-  var remaining:Map_Map_T<Q, bool, bool>;
-  // A filtered input need not be initialized; Copy narrows Universe() to Model().
-  remaining, counter := candidates.Copy(counter_in, context);
-  // Keep the original map values; only incompatible candidate keys are removed.
-  filtered, counter := candidates.Copy(counter, context);
+  ghost var context := NestedMapContext(weight, BoolBits, BoolBits, n);
+  var remaining:Map_Map_T<Q, bool, bool> := candidates;
+  filtered := candidates;
   var empty:bool;
-  empty, counter := remaining.IsEmpty(counter, context);
-  ghost var baseBudget := 3*BudgetPrimitiveStep(n);
-  ghost var stepBudget := 6*BudgetPrimitiveStep(n);
+  empty, counter := remaining.IsEmpty(counter_in, context);
+  ghost var baseBudget := BudgetOperation(n);
+  ghost var stepBudget := 6*BudgetOperation(n);
   assert counter <= counter_in + baseBudget;
   linear_loop_budget_zero(baseBudget, stepBudget);
   while !empty
@@ -257,7 +254,7 @@ method {:isolate_assertions} FilterCandidateMap<Q(!new)>(
   {
     linear_loop_budget_step(baseBudget, stepBudget, candidates.Cardinality() - remaining.Cardinality());
     remaining, filtered, empty, counter :=
-      FilterCandidateMapLoop(candidates, remaining, filtered, question, answer, n, weight, counter);
+      FilterCandidateMapStep(candidates, remaining, filtered, question, answer, n, weight, counter);
   }
   assert remaining.Cardinality() == 0;
   assert counter <= counter_in + LinearLoopBudget(baseBudget, stepBudget, candidates.Cardinality());
@@ -267,7 +264,7 @@ method {:isolate_assertions} FilterCandidateMap<Q(!new)>(
 }
 
 // Filter one candidate and advance the traversal.
-method {:isolate_assertions} FilterCandidateMapLoop<Q(!new)>(
+method {:isolate_assertions} FilterCandidateMapStep<Q(!new)>(
     candidates:Map_Map_T<Q, bool, bool>,
     remaining_in:Map_Map_T<Q, bool, bool>,
     filtered_in:Map_Map_T<Q, bool, bool>,
@@ -300,9 +297,9 @@ method {:isolate_assertions} FilterCandidateMapLoop<Q(!new)>(
     remaining.Keys()
   // Cost
   ensures counter_in < counter
-  ensures counter <= counter_in + 6*BudgetPrimitiveStep(n)
+  ensures counter <= counter_in + 6*BudgetOperation(n)
 {
-  ghost var context := BitNestedMapCost(weight, BoolBits, BoolBits, n);
+  ghost var context := NestedMapContext(weight, BoolBits, BoolBits, n);
   ghost var keyContext := NestedMapKeyContext(context);
   remaining_in.within_bound(candidates, context);
   filtered_in.within_bound(candidates, context);
@@ -337,7 +334,7 @@ method {:isolate_assertions} FilterCandidateMapLoop<Q(!new)>(
 }
 
 // One accumulator covers map operations and length-sensitive additions.
-method {:isolate_assertions} ComputeMultiplicitySum<Q(!new)>(
+method ComputeMultiplicitySum<Q(!new)>(
     candidates:Map_Map_T<Q, bool, bool>,
     multiplicity:Map_Map_T<Q, bool, nat>,
     ghost maximum:nat, ghost n:nat, ghost weight:Q -> nat,
@@ -362,31 +359,22 @@ method {:isolate_assertions} ComputeMultiplicitySum<Q(!new)>(
   ensures counter_in < counter
   ensures counter <= counter_in + BudgetCDPCSum(n)
 {
-  ghost var context := BitNestedMapCost(weight, BoolBits, BoolBits, n);
-  ghost var multiplicityContext := BitNestedMapCost(weight, BoolBits, NatBits, n);
-  ghost var primitiveBudget := BudgetPrimitiveStep(n);
+  ghost var context := NestedMapContext(weight, BoolBits, BoolBits, n);
+  ghost var primitiveBudget := BudgetOperation(n);
   nat_bits_linear_bound(candidates.Cardinality());
-  var remaining:Map_Map_T<Q, bool, bool>;
-  // A recursive candidate map may have a wider universe than its current model.
-  remaining, counter := candidates.Copy(counter_in, context);
+  var remaining:Map_Map_T<Q, bool, bool> := candidates;
   var empty:bool;
-  empty, counter := remaining.IsEmpty(counter, context);
+  empty, counter := remaining.IsEmpty(counter_in, context);
   sum := 0;
-  counter := counter + 1;
   ghost var populationBits := NatBits(candidates.Cardinality()) + NatBits(maximum);
   nat_multiplication_monotonic(candidates.Cardinality(), 0, maximum);
   cdpc_sum_bits_from_count(0, candidates.Cardinality(), maximum);
   linear_loop_budget_zero(0, maximum);
   multiplicity_sum_empty(multiplicity.Model());
-  ghost var baseBudget := 3*primitiveBudget;
+  ghost var baseBudget := primitiveBudget;
   ghost var stepBudget := 7*primitiveBudget;
-  assert counter <= counter_in + baseBudget;
   linear_loop_budget_zero(baseBudget, stepBudget);
-  remaining.within_bound(candidates, context);
-  assert remaining.Within(candidates);
   assert candidates.Keys() - remaining.Keys() == {};
-  assert MultiplicitySum(
-    candidates.Keys() - remaining.Keys(), multiplicity.Model(), sum);
 
   ghost var processed:nat := 0;
   while !empty
@@ -394,60 +382,85 @@ method {:isolate_assertions} ComputeMultiplicitySum<Q(!new)>(
     decreases remaining.Cardinality()
     invariant empty == (remaining.Model() == map[])
     // Representation
-    invariant remaining.USizeBound(weight, BoolBits, BoolBits) <= n
     invariant remaining.Within(candidates)
-    invariant remaining.Keys() <= candidates.Keys()
-    invariant candidates.Keys() <= multiplicity.Keys()
     // State
     invariant processed + remaining.Cardinality() == candidates.Cardinality()
-    invariant remaining.Cardinality() <= candidates.Cardinality()
     invariant sum <= LinearLoopBudget(0, maximum, processed)
     invariant NatBits(sum) <= populationBits
     invariant MultiplicitySum(
       candidates.Keys() - remaining.Keys(), multiplicity.Model(), sum)
     // Cost
-    invariant populationBits <= 2*n+1
     invariant counter_in < counter
-    invariant counter <= counter_in + LinearLoopBudget(
-      baseBudget, stepBudget,
-      processed)
+    invariant counter <= counter_in + LinearLoopBudget(baseBudget, stepBudget, processed)
   {
-    remaining.within_bound(candidates, context);
-    ghost var iterationCounter := counter;
-    ghost var previousRemaining := remaining;
-    ghost var previousSum := sum;
-    var candidate:Map<Q, bool>;
-    candidate, counter := remaining.PickKey(counter, context);
-    var candidateMultiplicity:nat;
-    candidateMultiplicity, counter := multiplicity.Get(candidate, counter, multiplicityContext);
-    assert candidateMultiplicity <= maximum;
-    nat_bits_monotonic(candidateMultiplicity, maximum);
-    assert CostAddNat(sum, candidateMultiplicity) <= primitiveBudget;
-    sum, counter := AddNat(sum, candidateMultiplicity, counter);
-    remaining, counter := remaining.Remove(candidate, counter, context);
-    empty, counter := remaining.IsEmpty(counter, context);
-
-    assert candidates.Cardinality() - remaining.Cardinality() == processed + 1;
-    cdpc_sum_step_bound(sum, previousSum, processed, candidates.Cardinality(), maximum);
-
-    assert counter <= iterationCounter + stepBudget;
     linear_loop_budget_step(baseBudget, stepBudget, processed);
-    assert counter <= counter_in + LinearLoopBudget(baseBudget, stepBudget, processed+1);
-    processed := processed+1;
-
-    multiplicity_sum_progress(
-      candidates.Keys(), previousRemaining.Keys(), remaining.Keys(),
-      candidate.Model(), multiplicity.Model(), previousSum, sum);
+    remaining, sum, empty, counter := ComputeMultiplicitySumStep(
+      candidates, remaining, multiplicity, sum, processed, populationBits, maximum, n, weight, counter);
+    processed := processed + 1;
   }
-  assert remaining.Cardinality() == 0;
   linear_loop_budget_bound(0, maximum, processed, candidates.Cardinality());
-  assert sum <= candidates.Cardinality()*maximum;
   linear_loop_budget_bound(baseBudget, stepBudget, processed, n);
-  assert counter <= counter_in+BudgetCDPCSum(n);
   difference_empty_set(candidates.Keys(), remaining.Keys());
 }
 
-method {:isolate_assertions} ComputeFitSum<Q(!new)>(
+method ComputeMultiplicitySumStep<Q(!new)>(
+    candidates:Map_Map_T<Q, bool, bool>,
+    remaining_in:Map_Map_T<Q, bool, bool>,
+    multiplicity:Map_Map_T<Q, bool, nat>,
+    sum_in:nat,
+    ghost processed:nat, ghost populationBits:nat,
+    ghost maximum:nat, ghost n:nat, ghost weight:Q -> nat,
+    ghost counter_in:nat)
+    returns (remaining:Map_Map_T<Q, bool, bool>, sum:nat, empty:bool, ghost counter:nat)
+  // Progress in
+  requires remaining_in.Model() != map[]
+  requires processed + remaining_in.Cardinality() == candidates.Cardinality()
+  // Representation in
+  requires remaining_in.Within(candidates)
+  requires multiplicity.Valid()
+  requires candidates.Keys() <= multiplicity.Keys()
+  requires candidates.SizeBound(weight, BoolBits, BoolBits) <= n
+  requires multiplicity.SizeBound(weight, BoolBits, NatBits) <= n
+  requires NatBits(maximum) <= n
+  requires populationBits == NatBits(candidates.Cardinality()) + NatBits(maximum)
+  requires populationBits <= 2*n+1
+  // State in
+  requires forall candidate | candidate in candidates.Keys() :: multiplicity.Model()[candidate] <= maximum
+  requires sum_in <= LinearLoopBudget(0, maximum, processed)
+  requires NatBits(sum_in) <= populationBits
+  requires MultiplicitySum(candidates.Keys() - remaining_in.Keys(), multiplicity.Model(), sum_in)
+  // Progress out
+  ensures remaining.Cardinality() == remaining_in.Cardinality() - 1
+  ensures empty == (remaining.Model() == map[])
+  // Representation out
+  ensures remaining.Within(candidates)
+  // State out
+  ensures sum <= LinearLoopBudget(0, maximum, processed+1)
+  ensures NatBits(sum) <= populationBits
+  ensures MultiplicitySum(candidates.Keys() - remaining.Keys(), multiplicity.Model(), sum)
+  // Cost
+  ensures counter_in < counter
+  ensures counter <= counter_in + 5*BudgetOperation(n)
+{
+  ghost var context := NestedMapContext(weight, BoolBits, BoolBits, n);
+  ghost var multiplicityContext := NestedMapContext(weight, BoolBits, NatBits, n);
+  remaining_in.within_bound(candidates, context);
+  var candidate:Map<Q, bool>;
+  candidate, counter := remaining_in.PickKey(counter_in, context);
+  var candidateMultiplicity:nat;
+  candidateMultiplicity, counter := multiplicity.Get(candidate, counter, multiplicityContext);
+  nat_bits_monotonic(candidateMultiplicity, maximum);
+  sum, counter := AddNat(sum_in, candidateMultiplicity, counter);
+  remaining, counter := remaining_in.Remove(candidate, counter, context);
+  empty, counter := remaining.IsEmpty(counter, context);
+
+  cdpc_sum_step_bound(sum, sum_in, processed, candidates.Cardinality(), maximum);
+  multiplicity_sum_progress(
+    candidates.Keys(), remaining_in.Keys(), remaining.Keys(),
+    candidate.Model(), multiplicity.Model(), sum_in, sum);
+}
+
+method ComputeFitSum<Q(!new)>(
     candidates:Map_Map_T<Q, bool, bool>,
     fitness:Map_Map_T<Q, bool, bool>,
     multiplicity:Map_Map_T<Q, bool, nat>,
@@ -477,25 +490,20 @@ method {:isolate_assertions} ComputeFitSum<Q(!new)>(
   ensures counter_in < counter
   ensures counter <= counter_in + BudgetCDPCSum(n)
 {
-  ghost var context := BitNestedMapCost(weight, BoolBits, BoolBits, n);
-  ghost var multiplicityContext := BitNestedMapCost(weight, BoolBits, NatBits, n);
-  ghost var primitiveBudget := BudgetPrimitiveStep(n);
+  ghost var context := NestedMapContext(weight, BoolBits, BoolBits, n);
+  ghost var primitiveBudget := BudgetOperation(n);
   nat_bits_linear_bound(candidates.Cardinality());
-  var remaining:Map_Map_T<Q, bool, bool>;
-  // A recursive candidate map may have a wider universe than its current model.
-  remaining, counter := candidates.Copy(counter_in, context);
+  var remaining:Map_Map_T<Q, bool, bool> := candidates;
   var empty:bool;
-  empty, counter := remaining.IsEmpty(counter, context);
+  empty, counter := remaining.IsEmpty(counter_in, context);
   sum := 0;
-  counter := counter + 1;
   ghost var populationBits := NatBits(candidates.Cardinality()) + NatBits(maximum);
   nat_multiplication_monotonic(candidates.Cardinality(), 0, maximum);
   cdpc_sum_bits_from_count(0, candidates.Cardinality(), maximum);
   linear_loop_budget_zero(0, maximum);
   multiplicity_sum_empty(multiplicity.Model());
-  ghost var baseBudget := 3*primitiveBudget;
+  ghost var baseBudget := primitiveBudget;
   ghost var stepBudget := 7*primitiveBudget;
-  assert counter <= counter_in+baseBudget;
   linear_loop_budget_zero(baseBudget, stepBudget);
   assert (set candidate | candidate in
             candidates.Keys() - remaining.Keys() &&
@@ -507,14 +515,9 @@ method {:isolate_assertions} ComputeFitSum<Q(!new)>(
     decreases remaining.Cardinality()
     invariant empty == (remaining.Model() == map[])
     // Representation
-    invariant remaining.USizeBound(weight, BoolBits, BoolBits) <= n
     invariant remaining.Within(candidates)
-    invariant remaining.Keys() <= candidates.Keys()
-    invariant candidates.Keys() <= fitness.Keys()
-    invariant candidates.Keys() <= multiplicity.Keys()
     // State
     invariant processed + remaining.Cardinality() == candidates.Cardinality()
-    invariant remaining.Cardinality() <= candidates.Cardinality()
     invariant sum <= LinearLoopBudget(0, maximum, processed)
     invariant NatBits(sum) <= populationBits
     invariant MultiplicitySum(
@@ -523,49 +526,16 @@ method {:isolate_assertions} ComputeFitSum<Q(!new)>(
         candidate in fitness.Model() && fitness.Model()[candidate] :: candidate,
       multiplicity.Model(), sum)
     // Cost
-    invariant populationBits <= 2*n+1
     invariant counter_in < counter
-    invariant counter <= counter_in + LinearLoopBudget(
-      baseBudget, stepBudget,
-      processed)
+    invariant counter <= counter_in + LinearLoopBudget(baseBudget, stepBudget, processed)
   {
-    remaining.within_bound(candidates, context);
-    ghost var iterationCounter := counter;
-    ghost var previousRemaining := remaining;
-    ghost var previousSum := sum;
-    var candidate:Map<Q, bool>;
-    candidate, counter := remaining.PickKey(counter, context);
-    var isFit:bool;
-    isFit, counter := fitness.Get(candidate, counter, context);
-    if isFit {
-      var candidateMultiplicity:nat;
-      candidateMultiplicity, counter := multiplicity.Get(candidate, counter, multiplicityContext);
-      assert candidateMultiplicity <= maximum;
-      nat_bits_monotonic(candidateMultiplicity, maximum);
-      assert CostAddNat(sum, candidateMultiplicity) <= primitiveBudget;
-      sum, counter := AddNat(sum, candidateMultiplicity, counter);
-    }
-    remaining, counter := remaining.Remove(candidate, counter, context);
-    empty, counter := remaining.IsEmpty(counter, context);
-
-    assert candidates.Cardinality() - remaining.Cardinality() == processed + 1;
-    cdpc_sum_step_bound(sum, previousSum, processed, candidates.Cardinality(), maximum);
-
-    assert counter <= iterationCounter + stepBudget;
     linear_loop_budget_step(baseBudget, stepBudget, processed);
-    assert counter <= counter_in + LinearLoopBudget(baseBudget, stepBudget, processed+1);
-    processed := processed+1;
-
-    fit_sum_progress(
-      candidates.Keys(), previousRemaining.Keys(), remaining.Keys(),
-      candidate.Model(), fitness.Model(), multiplicity.Model(),
-      previousSum, sum, isFit);
+    remaining, sum, empty, counter := ComputeFitSumStep(
+      candidates, remaining, fitness, multiplicity, sum, processed, populationBits, maximum, n, weight, counter);
+    processed := processed + 1;
   }
-  assert remaining.Cardinality() == 0;
   linear_loop_budget_bound(0, maximum, processed, candidates.Cardinality());
-  assert sum <= candidates.Cardinality()*maximum;
   linear_loop_budget_bound(baseBudget, stepBudget, processed, n);
-  assert counter <= counter_in+BudgetCDPCSum(n);
   difference_empty_set(candidates.Keys(), remaining.Keys());
   fit_sum_definition(
     candidates.Keys(), fitness.Model(), multiplicity.Model(), sum,
@@ -574,7 +544,81 @@ method {:isolate_assertions} ComputeFitSum<Q(!new)>(
                     fitness.Model()[candidate] :: candidate);
 }
 
-method {:isolate_assertions} ComputePrivateSum<Q(!new)>(
+method ComputeFitSumStep<Q(!new)>(
+    candidates:Map_Map_T<Q, bool, bool>,
+    remaining_in:Map_Map_T<Q, bool, bool>,
+    fitness:Map_Map_T<Q, bool, bool>,
+    multiplicity:Map_Map_T<Q, bool, nat>,
+    sum_in:nat,
+    ghost processed:nat, ghost populationBits:nat,
+    ghost maximum:nat, ghost n:nat, ghost weight:Q -> nat,
+    ghost counter_in:nat)
+    returns (remaining:Map_Map_T<Q, bool, bool>, sum:nat, empty:bool, ghost counter:nat)
+  // Progress in
+  requires remaining_in.Model() != map[]
+  requires processed + remaining_in.Cardinality() == candidates.Cardinality()
+  // Representation in
+  requires remaining_in.Within(candidates)
+  requires fitness.Valid() && multiplicity.Valid()
+  requires candidates.Keys() <= fitness.Keys()
+  requires candidates.Keys() <= multiplicity.Keys()
+  requires candidates.SizeBound(weight, BoolBits, BoolBits) <= n
+  requires fitness.SizeBound(weight, BoolBits, BoolBits) <= n
+  requires multiplicity.SizeBound(weight, BoolBits, NatBits) <= n
+  requires NatBits(maximum) <= n
+  requires populationBits == NatBits(candidates.Cardinality()) + NatBits(maximum)
+  requires populationBits <= 2*n+1
+  // State in
+  requires forall candidate | candidate in candidates.Keys() :: multiplicity.Model()[candidate] <= maximum
+  requires sum_in <= LinearLoopBudget(0, maximum, processed)
+  requires NatBits(sum_in) <= populationBits
+  requires MultiplicitySum(
+    set candidate | candidate in
+      candidates.Keys() - remaining_in.Keys() &&
+      candidate in fitness.Model() && fitness.Model()[candidate] :: candidate,
+    multiplicity.Model(), sum_in)
+  // Progress out
+  ensures remaining.Cardinality() == remaining_in.Cardinality() - 1
+  ensures empty == (remaining.Model() == map[])
+  // Representation out
+  ensures remaining.Within(candidates)
+  // State out
+  ensures sum <= LinearLoopBudget(0, maximum, processed+1)
+  ensures NatBits(sum) <= populationBits
+  ensures MultiplicitySum(
+    set candidate | candidate in
+      candidates.Keys() - remaining.Keys() &&
+      candidate in fitness.Model() && fitness.Model()[candidate] :: candidate,
+    multiplicity.Model(), sum)
+  // Cost
+  ensures counter_in < counter
+  ensures counter <= counter_in + 6*BudgetOperation(n)
+{
+  ghost var context := NestedMapContext(weight, BoolBits, BoolBits, n);
+  ghost var multiplicityContext := NestedMapContext(weight, BoolBits, NatBits, n);
+  remaining_in.within_bound(candidates, context);
+  var candidate:Map<Q, bool>;
+  candidate, counter := remaining_in.PickKey(counter_in, context);
+  var isFit:bool;
+  isFit, counter := fitness.Get(candidate, counter, context);
+  sum := sum_in;
+  if isFit {
+    var candidateMultiplicity:nat;
+    candidateMultiplicity, counter := multiplicity.Get(candidate, counter, multiplicityContext);
+    nat_bits_monotonic(candidateMultiplicity, maximum);
+    sum, counter := AddNat(sum_in, candidateMultiplicity, counter);
+  }
+  remaining, counter := remaining_in.Remove(candidate, counter, context);
+  empty, counter := remaining.IsEmpty(counter, context);
+
+  cdpc_sum_step_bound(sum, sum_in, processed, candidates.Cardinality(), maximum);
+  fit_sum_progress(
+    candidates.Keys(), remaining_in.Keys(), remaining.Keys(),
+    candidate.Model(), fitness.Model(), multiplicity.Model(),
+    sum_in, sum, isFit);
+}
+
+method ComputePrivateSum<Q(!new)>(
     candidates:Map_Map_T<Q, bool, bool>,
     question:Q,
     multiplicity:Map_Map_T<Q, bool, nat>,
@@ -602,26 +646,20 @@ method {:isolate_assertions} ComputePrivateSum<Q(!new)>(
   ensures counter_in < counter
   ensures counter <= counter_in + BudgetCDPCSum(n)
 {
-  ghost var context := BitNestedMapCost(weight, BoolBits, BoolBits, n);
-  ghost var multiplicityContext := BitNestedMapCost(weight, BoolBits, NatBits, n);
-  ghost var keyContext := NestedMapKeyContext(context);
-  ghost var primitiveBudget := BudgetPrimitiveStep(n);
+  ghost var context := NestedMapContext(weight, BoolBits, BoolBits, n);
+  ghost var primitiveBudget := BudgetOperation(n);
   nat_bits_linear_bound(candidates.Cardinality());
-  var remaining:Map_Map_T<Q, bool, bool>;
-  // A recursive candidate map may have a wider universe than its current model.
-  remaining, counter := candidates.Copy(counter_in, context);
+  var remaining:Map_Map_T<Q, bool, bool> := candidates;
   var empty:bool;
-  empty, counter := remaining.IsEmpty(counter, context);
+  empty, counter := remaining.IsEmpty(counter_in, context);
   sum := 0;
-  counter := counter + 1;
   ghost var populationBits := NatBits(candidates.Cardinality()) + NatBits(maximum);
   nat_multiplication_monotonic(candidates.Cardinality(), 0, maximum);
   cdpc_sum_bits_from_count(0, candidates.Cardinality(), maximum);
   linear_loop_budget_zero(0, maximum);
   multiplicity_sum_empty(multiplicity.Model());
-  ghost var baseBudget := 3*primitiveBudget;
+  ghost var baseBudget := primitiveBudget;
   ghost var stepBudget := 7*primitiveBudget;
-  assert counter <= counter_in+baseBudget;
   linear_loop_budget_zero(baseBudget, stepBudget);
   assert (set candidate | candidate in
             candidates.Keys() - remaining.Keys() &&
@@ -633,13 +671,9 @@ method {:isolate_assertions} ComputePrivateSum<Q(!new)>(
     decreases remaining.Cardinality()
     invariant empty == (remaining.Model() == map[])
     // Representation
-    invariant remaining.USizeBound(weight, BoolBits, BoolBits) <= n
     invariant remaining.Within(candidates)
-    invariant remaining.Keys() <= candidates.Keys()
-    invariant candidates.Keys() <= multiplicity.Keys()
     // State
     invariant processed + remaining.Cardinality() == candidates.Cardinality()
-    invariant remaining.Cardinality() <= candidates.Cardinality()
     invariant sum <= LinearLoopBudget(0, maximum, processed)
     invariant NatBits(sum) <= populationBits
     invariant MultiplicitySum(
@@ -648,57 +682,98 @@ method {:isolate_assertions} ComputePrivateSum<Q(!new)>(
         question in candidate && candidate[question] :: candidate,
       multiplicity.Model(), sum)
     // Cost
-    invariant populationBits <= 2*n+1
     invariant counter_in < counter
-    invariant counter <= counter_in + LinearLoopBudget(
-      baseBudget, stepBudget,
-      processed)
+    invariant counter <= counter_in + LinearLoopBudget(baseBudget, stepBudget, processed)
   {
-    remaining.within_bound(candidates, context);
-    ghost var iterationCounter := counter;
-    ghost var previousRemaining := remaining;
-    ghost var previousSum := sum;
-    var candidate:Map<Q, bool>;
-    candidate, counter := remaining.PickKey(counter, context);
-    var selected:bool;
-    selected, counter := candidate.ContainsKey(question, counter, keyContext);
-    if selected {
-      selected, counter := candidate.Get(question, counter, keyContext);
-    }
-    if selected {
-      var candidateMultiplicity:nat;
-      candidateMultiplicity, counter := multiplicity.Get(candidate, counter, multiplicityContext);
-      assert candidateMultiplicity <= maximum;
-      nat_bits_monotonic(candidateMultiplicity, maximum);
-      assert CostAddNat(sum, candidateMultiplicity) <= primitiveBudget;
-      sum, counter := AddNat(sum, candidateMultiplicity, counter);
-    }
-    remaining, counter := remaining.Remove(candidate, counter, context);
-    empty, counter := remaining.IsEmpty(counter, context);
-
-    assert candidates.Cardinality() - remaining.Cardinality() == processed + 1;
-    cdpc_sum_step_bound(sum, previousSum, processed, candidates.Cardinality(), maximum);
-
-    assert counter <= iterationCounter + stepBudget;
     linear_loop_budget_step(baseBudget, stepBudget, processed);
-    assert counter <= counter_in + LinearLoopBudget(baseBudget, stepBudget, processed+1);
-    processed := processed+1;
-
-    private_sum_progress(
-      candidates.Keys(), previousRemaining.Keys(), remaining.Keys(),
-      candidate.Model(), question, multiplicity.Model(),
-      previousSum, sum, selected);
+    remaining, sum, empty, counter := ComputePrivateSumStep(
+      candidates, remaining, question, multiplicity, sum, processed, populationBits, maximum, n, weight, counter);
+    processed := processed + 1;
   }
-  assert remaining.Cardinality() == 0;
   linear_loop_budget_bound(0, maximum, processed, candidates.Cardinality());
-  assert sum <= candidates.Cardinality()*maximum;
   linear_loop_budget_bound(baseBudget, stepBudget, processed, n);
-  assert counter <= counter_in+BudgetCDPCSum(n);
   difference_empty_set(candidates.Keys(), remaining.Keys());
   private_sum_definition(
     candidates.Keys(), question, multiplicity.Model(), sum,
     set candidate | candidate in candidates.Keys() &&
                     question in candidate && candidate[question] :: candidate);
+}
+
+method ComputePrivateSumStep<Q(!new)>(
+    candidates:Map_Map_T<Q, bool, bool>,
+    remaining_in:Map_Map_T<Q, bool, bool>,
+    question:Q,
+    multiplicity:Map_Map_T<Q, bool, nat>,
+    sum_in:nat,
+    ghost processed:nat, ghost populationBits:nat,
+    ghost maximum:nat, ghost n:nat, ghost weight:Q -> nat,
+    ghost counter_in:nat)
+    returns (remaining:Map_Map_T<Q, bool, bool>, sum:nat, empty:bool, ghost counter:nat)
+  // Progress in
+  requires remaining_in.Model() != map[]
+  requires processed + remaining_in.Cardinality() == candidates.Cardinality()
+  // Representation in
+  requires remaining_in.Within(candidates)
+  requires multiplicity.Valid()
+  requires candidates.Keys() <= multiplicity.Keys()
+  requires weight(question) <= n
+  requires candidates.SizeBound(weight, BoolBits, BoolBits) <= n
+  requires multiplicity.SizeBound(weight, BoolBits, NatBits) <= n
+  requires NatBits(maximum) <= n
+  requires populationBits == NatBits(candidates.Cardinality()) + NatBits(maximum)
+  requires populationBits <= 2*n+1
+  // State in
+  requires forall candidate | candidate in candidates.Keys() :: multiplicity.Model()[candidate] <= maximum
+  requires sum_in <= LinearLoopBudget(0, maximum, processed)
+  requires NatBits(sum_in) <= populationBits
+  requires MultiplicitySum(
+    set candidate | candidate in
+      candidates.Keys() - remaining_in.Keys() &&
+      question in candidate && candidate[question] :: candidate,
+    multiplicity.Model(), sum_in)
+  // Progress out
+  ensures remaining.Cardinality() == remaining_in.Cardinality() - 1
+  ensures empty == (remaining.Model() == map[])
+  // Representation out
+  ensures remaining.Within(candidates)
+  // State out
+  ensures sum <= LinearLoopBudget(0, maximum, processed+1)
+  ensures NatBits(sum) <= populationBits
+  ensures MultiplicitySum(
+    set candidate | candidate in
+      candidates.Keys() - remaining.Keys() &&
+      question in candidate && candidate[question] :: candidate,
+    multiplicity.Model(), sum)
+  // Cost
+  ensures counter_in < counter
+  ensures counter <= counter_in + 7*BudgetOperation(n)
+{
+  ghost var context := NestedMapContext(weight, BoolBits, BoolBits, n);
+  ghost var multiplicityContext := NestedMapContext(weight, BoolBits, NatBits, n);
+  ghost var keyContext := NestedMapKeyContext(context);
+  remaining_in.within_bound(candidates, context);
+  var candidate:Map<Q, bool>;
+  candidate, counter := remaining_in.PickKey(counter_in, context);
+  var selected:bool;
+  selected, counter := candidate.ContainsKey(question, counter, keyContext);
+  if selected {
+    selected, counter := candidate.Get(question, counter, keyContext);
+  }
+  sum := sum_in;
+  if selected {
+    var candidateMultiplicity:nat;
+    candidateMultiplicity, counter := multiplicity.Get(candidate, counter, multiplicityContext);
+    nat_bits_monotonic(candidateMultiplicity, maximum);
+    sum, counter := AddNat(sum_in, candidateMultiplicity, counter);
+  }
+  remaining, counter := remaining_in.Remove(candidate, counter, context);
+  empty, counter := remaining.IsEmpty(counter, context);
+
+  cdpc_sum_step_bound(sum, sum_in, processed, candidates.Cardinality(), maximum);
+  private_sum_progress(
+    candidates.Keys(), remaining_in.Keys(), remaining.Keys(),
+    candidate.Model(), question, multiplicity.Model(),
+    sum_in, sum, selected);
 }
 
 method CompareCDPCThreshold(value:nat, total:nat, threshold:Rational, ghost n:nat, ghost counter_in:nat)

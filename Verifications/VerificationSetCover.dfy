@@ -1,4 +1,4 @@
-include "../Polynomial/PolynomialSetCover.dfy"
+include "../Budgets/SetCoverBudgets.dfy"
 include "../Problems/SetSystemRepresentation.dfy"
 include "../Arithmetic/CostedArithmetic.dfy"
 include "../Collections/ConcreteSet.dfy"
@@ -17,16 +17,16 @@ To prove the NP membership of Set Cover, we need to demonstrate the following:
 SetCoverHasShortCertificate partly* proves (1).
 VerifySetCover proves (2) and partly* (3).
 *For (1) and (3), here we prove a Budget...(instance) bound, which then is proven polynomial with
-the generic predicate IsPolynomial in PolynomialSetCover.dfy.
+the generic predicate IsPolynomial in SetCoverBudgets.dfy.
 */
 
 // Every positive instance has an initialized, correct certificate of polynomial size.
 ghost method SetCoverHasShortCertificate<T>(instance:SetSystemInstance<T>) returns (certificate:SetSet<T>)
-  requires instance.universe.Init() && instance.sets.Init()
+  requires instance.universe.DefaultUniverse() && instance.sets.DefaultUniverse()
   requires SetCoverValidInstance(instance.Model())
   requires SetCover(instance.Model())
   ensures fresh(certificate)
-  ensures certificate.Init()
+  ensures certificate.DefaultUniverse()
   ensures SetCoverCertificate(instance.Model(), certificate.Model())
   ensures forall weight:T -> nat ::
     certificate.Size(weight) <= BudgetSetCoverCertificateSize(instance.Size(weight))
@@ -44,143 +44,43 @@ ghost method SetCoverHasShortCertificate<T>(instance:SetSystemInstance<T>) retur
 // Polynomial verification of certificates, ensuring the absence of false positives.
 method VerifySetCover<T>(instance:SetSystemInstance<T>, certificate:SetSet<T>, ghost weight:T -> nat)
     returns (accepted:bool, ghost counter:nat)
-  requires instance.universe.Init() && instance.sets.Init() && certificate.Init()
+  // Representation in
+  requires instance.universe.DefaultUniverse() && instance.sets.DefaultUniverse() && certificate.DefaultUniverse()
+  // State in
   requires SetCoverValidInstance(instance.Model())
+  // State out
   ensures accepted == SetCoverCertificate(instance.Model(), certificate.Model())
   ensures accepted ==> SetCover(instance.Model())
+  // Cost
   ensures 0 < counter <= BudgetVerifySetCover(SetCoverInputSize(instance, certificate, weight))
 {
-  var U, S := instance.universe, instance.sets;
-  budget_verify_set_cover_input_bound(instance, certificate, weight);
-  ghost var n := SetCoverInputSizeBound(instance, certificate, weight);
-  var admissible:bool;
-  admissible, counter := CheckSetCoverCertificateAdmissible(U, S, certificate, weight, n, 0);
-  if admissible {
-    accepted, counter := VerifySetCoverCore(instance, certificate, weight, n, counter);
-  } else {
-    accepted := false;
-    if SetCoverCertificate(instance.Model(), certificate.Model()) {
-      set_cover_certificate_cardinality_bounds(instance.Model(), certificate.Model());
-      assert false;
-    }
-  }
-}
-
-
-// Check structural admissibility.
-method CheckSetCoverCertificateAdmissible<T>(U:Set<T>, S:SetSet<T>, certificate:SetSet<T>,
-    ghost weight:T -> nat, ghost n:nat, ghost counter_in:nat)
-    returns (admissible:bool, ghost counter:nat)
-  // Representation in
-  requires U.SizeBound(weight) <= n && S.SizeBound(weight) <= n && certificate.SizeBound(weight) <= n
-  requires U.Init() && S.Init() && certificate.Init()
-  // State out
-  ensures admissible == (certificate.Cardinality() <= S.Cardinality() &&
-    forall member | member in certificate.Model() :: |member| <= U.Cardinality())
-  ensures admissible ==> certificate.UVolumeBound1() <= U.UVolumeBound()
-  // Cost
-  ensures counter_in < counter
-  ensures counter <= counter_in + BudgetCheckSetCoverCertificateAdmissible(n)
-{
-  ghost var context := BitSetCost(weight, n);
-  ghost var primitiveBudget := BudgetPrimitiveStep(n);
-  var count:nat;
-  var limit:nat;
-  var width:nat;
-  count, counter := certificate.Count(counter_in, context);
-  limit, counter := S.Count(counter, context);
-  width, counter := U.Count(counter, context);
-  var fits:bool;
-  nat_bits_linear_bound(count);
-  nat_bits_linear_bound(limit);
-  nat_bits_linear_bound(width);
-  fits, counter := LessEqualNat(count, limit, counter);
-  if (!fits) {
-    admissible := false;
-    return;
-  }
-  var remaining:SetSet<T> := certificate;
-  var empty:bool;
-  empty, counter := remaining.IsEmpty(counter, context);
-  admissible := true;
-  ghost var base := counter_in + 5*primitiveBudget;
-  ghost var step := 5*primitiveBudget;
-  linear_loop_budget_zero(base, step);
-  while (!empty && admissible)
-    // Progress
-    decreases remaining.Cardinality()
-    // Representation
-    invariant remaining.Within(certificate)
-    invariant remaining.Universe() == certificate.Universe()
-    // State
-    invariant empty == (remaining.Model() == {})
-    invariant admissible == (forall member | member in certificate.Model() - remaining.Model() :: |member| <= width)
-    // Cost
-    invariant counter_in < counter
-    invariant counter <= LinearLoopBudget(base, step, certificate.Cardinality() - remaining.Cardinality())
-  {
-    ghost var before := counter;
-    ghost var processed := certificate.Cardinality()-remaining.Cardinality();
-    linear_loop_budget_step(base, step, certificate.Cardinality() - remaining.Cardinality());
-    remaining.within_bound(certificate, context);
-    var member:Set<T>;
-    member, counter := remaining.Pick(counter, context);
-    var memberCount:nat;
-    memberCount, counter := member.Count(counter, context);
-    nat_bits_linear_bound(memberCount);
-    admissible, counter := LessEqualNat(memberCount, width, counter);
-    remaining, counter := remaining.Remove(member, counter, context);
-    empty, counter := remaining.IsEmpty(counter, context);
-    assert certificate.Cardinality()-remaining.Cardinality() == processed+1;
-  }
-  linear_loop_budget_bound(base, step, certificate.Cardinality() - remaining.Cardinality(), n);
-  if (admissible) {
-    certificate.u_cardinality1_bound(U.Cardinality());
-  }
-}
-
-
-// Verify the certificate after admissibility has been established.
-method VerifySetCoverCore<T>(instance:SetSystemInstance<T>, certificate:SetSet<T>, ghost weight:T -> nat,
-    ghost n:nat, ghost counter_in:nat)
-    returns (accepted:bool, ghost counter:nat)
-  // Representation in
-  requires instance.universe.SizeBound(weight) <= n && instance.sets.SizeBound(weight) <= n && certificate.SizeBound(weight) <= n
-  requires NatBits(instance.k) <= n
-  requires SetCoverValidInstance(instance.Model())
-  requires instance.universe.Init() && instance.sets.Init() && certificate.Init()
-  requires certificate.UVolumeBound1() <= instance.universe.UVolumeBound()
-  requires certificate.Cardinality() <= instance.sets.Cardinality()
-  // State out
-  ensures accepted == SetCoverCertificate(instance.Model(), certificate.Model())
-  ensures accepted ==> SetCover(instance.Model())
-  // Cost
-  ensures counter_in < counter
-  ensures counter <= counter_in + BudgetVerifySetCoverCore(n)
-{
   var U, S, k := instance.universe, instance.sets, instance.k;
-  ghost var context := BitSetCost(weight, n);
-  ghost var primitiveBudget := BudgetPrimitiveStep(n);
+  verify_set_cover_input_bound(instance, certificate, weight);
+  ghost var n := SetCoverInputSizeBound(instance, certificate, weight);
+  ghost var context := SetContext(weight, n);
+  ghost var primitiveBudget := BudgetOperation(n);
+
   var certificateCardinality:nat;
-  certificateCardinality, counter := certificate.Count(counter_in, context);
+  certificateCardinality, counter := certificate.Count(0, context);
   var fits:bool;
   nat_bits_linear_bound(certificateCardinality);
   fits, counter := LessEqualNat(certificateCardinality, k, counter);
   if (!fits) {
     return false, counter;
   }
+
   var isSubset:bool;
   isSubset, counter := IsSubset(certificate, S, counter, weight, n);
   if (!isSubset) {
     return false, counter;
   }
-  var remainingUniverse:Set<T>;
-  remainingUniverse := U;
+
+  var remainingUniverse:Set<T> := U;
   accepted := true;
   var remainingUniverseEmpty:bool;
   remainingUniverseEmpty, counter := remainingUniverse.IsEmpty(counter, context);
-  
-  ghost var loopBase := counter_in + 3*primitiveBudget + BudgetIsSubset(n);
+
+  ghost var loopBase := 3*primitiveBudget + BudgetIsSubset(n);
   linear_loop_budget_zero(loopBase, BudgetCheckUniverseElement(n));
   while (!remainingUniverseEmpty && accepted)
     // Progress
@@ -188,119 +88,109 @@ method VerifySetCoverCore<T>(instance:SetSystemInstance<T>, certificate:SetSet<T
     invariant remainingUniverseEmpty == (remainingUniverse.Model() == {})
     // Representation
     invariant remainingUniverse.Within(U)
-    invariant certificate.Valid()
-    invariant S.Valid()
-    invariant certificate.Model() <= S.Model()
-    invariant certificate.Cardinality() <= S.Cardinality()
-    invariant certificate.UVolumeBound1() <= U.UVolumeBound()
     // State
-    invariant accepted == IsCover(U.Model() - remainingUniverse.Model() , certificate.Model())
+    invariant accepted == IsCover(U.Model() - remainingUniverse.Model(), certificate.Model())
     // Cost
-    invariant counter_in < counter
+    invariant 0 < counter
     invariant counter <= LinearLoopBudget(loopBase, BudgetCheckUniverseElement(n),
       U.Cardinality() - remainingUniverse.Cardinality())
   {
     linear_loop_budget_step(loopBase, BudgetCheckUniverseElement(n), U.Cardinality() - remainingUniverse.Cardinality());
     accepted, remainingUniverse, remainingUniverseEmpty, counter := CheckUniverseElement(
-      U, S, certificate, remainingUniverse, counter, weight, n);
+      U, certificate, remainingUniverse, counter, weight, n);
   }
   assert accepted ==> U.Model() - remainingUniverse.Model() == U.Model();
   linear_loop_budget_bound(loopBase, BudgetCheckUniverseElement(n), U.Cardinality() - remainingUniverse.Cardinality(), n);
 }
 
 
-method IsSubset<T>(S1:SetSet<T>, S2:SetSet<T>, ghost counter_in:nat, ghost weight:T -> nat, ghost n:nat)
-    returns (b:bool, ghost counter:nat)
+method IsSubset<T>(subset:SetSet<T>, superset:SetSet<T>, ghost counter_in:nat, ghost weight:T -> nat, ghost n:nat)
+    returns (contained:bool, ghost counter:nat)
   // Representation in
-  requires S1.SizeBound(weight) <= n && S2.SizeBound(weight) <= n
-  requires S1.Init() && S2.Valid()
+  requires subset.SizeBound(weight) <= n && superset.SizeBound(weight) <= n
+  requires subset.DefaultUniverse() && superset.Valid()
   // State out
-  ensures b == (S1.Model() <= S2.Model())
+  ensures contained == (subset.Model() <= superset.Model())
   // Cost
   ensures counter_in < counter
   ensures counter <= counter_in + BudgetIsSubset(n)
 {
-  ghost var context := BitSetCost(weight, n);
-  ghost var primitiveBudget := BudgetPrimitiveStep(n);
-  b := true;
-  var S1':SetSet<T>;
-  S1' := S1;
-  var S1'_empty:bool;
-  S1'_empty, counter := S1'.IsEmpty(counter_in, context);
-  
+  ghost var context := SetContext(weight, n);
+  ghost var primitiveBudget := BudgetOperation(n);
+  contained := true;
+  var remaining:SetSet<T> := subset;
+  var remainingEmpty:bool;
+  remainingEmpty, counter := remaining.IsEmpty(counter_in, context);
+
   ghost var loopBase := counter_in + primitiveBudget;
   linear_loop_budget_zero(loopBase, BudgetIsSubsetStep(n));
-  while (!S1'_empty)
-  // Progress
-  decreases S1'.Cardinality()
-  invariant S1'_empty == (S1'.Model() == {})
-  // Representation
-  invariant S1'.Valid()
-  invariant S1'.Within(S1)
-  // State
-  invariant b == ((S1.Model() - S1'.Model()) <= S2.Model())
-  // Cost
-  invariant counter_in < counter
-  invariant counter <= LinearLoopBudget(loopBase, BudgetIsSubsetStep(n),
-    S1.Cardinality() - S1'.Cardinality())
+  while (!remainingEmpty)
+    // Progress
+    decreases remaining.Cardinality()
+    invariant remainingEmpty == (remaining.Model() == {})
+    // Representation
+    invariant remaining.Within(subset)
+    // State
+    invariant contained == ((subset.Model() - remaining.Model()) <= superset.Model())
+    // Cost
+    invariant counter_in < counter
+    invariant counter <= LinearLoopBudget(loopBase, BudgetIsSubsetStep(n),
+      subset.Cardinality() - remaining.Cardinality())
   {
-    linear_loop_budget_step(loopBase, BudgetIsSubsetStep(n), S1.Cardinality() - S1'.Cardinality());
-    S1', S1'_empty, b, counter := IsSubsetStep(S1, S2, S1', counter, b, weight, n);
+    linear_loop_budget_step(loopBase, BudgetIsSubsetStep(n), subset.Cardinality() - remaining.Cardinality());
+    remaining, remainingEmpty, contained, counter := IsSubsetStep(
+      subset, superset, remaining, counter, contained, weight, n);
   }
-  linear_loop_budget_bound(loopBase, BudgetIsSubsetStep(n), S1.Cardinality() - S1'.Cardinality(), n);
+  linear_loop_budget_bound(loopBase, BudgetIsSubsetStep(n), subset.Cardinality() - remaining.Cardinality(), n);
 }
 
 
-method IsSubsetStep<T>(S1:SetSet<T>, S2:SetSet<T>, S1':SetSet<T>,
-    ghost counter_in:nat, b:bool, ghost weight:T -> nat, ghost n:nat)
-    returns (S1'':SetSet<T>, S1'_empty:bool, b':bool, ghost counter:nat)
+method IsSubsetStep<T>(subset:SetSet<T>, superset:SetSet<T>, remaining:SetSet<T>,
+    ghost counter_in:nat, contained:bool, ghost weight:T -> nat, ghost n:nat)
+    returns (remainingOut:SetSet<T>, remainingOutEmpty:bool, containedOut:bool, ghost counter:nat)
   // Progress in
-  requires S1'.Model() != {}
+  requires remaining.Model() != {}
   // Representation in
-  requires S1.SizeBound(weight) <= n && S2.SizeBound(weight) <= n
-  requires S1'.Within(S1)
-  requires S2.Valid()
+  requires subset.SizeBound(weight) <= n && superset.SizeBound(weight) <= n
+  requires remaining.Within(subset)
+  requires superset.Valid()
   // State in
-  requires b == ((S1.Model() - S1'.Model()) <= S2.Model())
+  requires contained == ((subset.Model() - remaining.Model()) <= superset.Model())
   // Progress out
-  ensures S1''.Cardinality() == S1'.Cardinality() - 1
-  ensures S1'_empty == (S1''.Model() == {})
+  ensures remainingOut.Cardinality() == remaining.Cardinality() - 1
+  ensures remainingOutEmpty == (remainingOut.Model() == {})
   // Representation out
-  ensures S1''.Within(S1)
+  ensures remainingOut.Within(subset)
   // State out
-  ensures b' == ((S1.Model() - S1''.Model()) <= S2.Model())
+  ensures containedOut == ((subset.Model() - remainingOut.Model()) <= superset.Model())
   // Cost
   ensures counter_in < counter
   ensures counter <= counter_in + BudgetIsSubsetStep(n)
 {
-  ghost var context := BitSetCost(weight, n);
-  S1'.within_bound(S1, context);
-  var s:Set<T>;
-  s, counter := S1'.Pick(counter_in, context);
+  ghost var context := SetContext(weight, n);
+  remaining.within_bound(subset, context);
+  var member:Set<T>;
+  member, counter := remaining.Pick(counter_in, context);
 
-  var s_in_S2:bool;
-  s_in_S2, counter := S2.Contains(s, counter, context);
-  b' := b && s_in_S2;
+  var memberInSuperset:bool;
+  memberInSuperset, counter := superset.Contains(member, counter, context);
+  containedOut := contained && memberInSuperset;
 
-  S1'', counter := S1'.Remove(s, counter, context);
-  S1'_empty, counter := S1''.IsEmpty(counter, context);
+  remainingOut, counter := remaining.Remove(member, counter, context);
+  remainingOutEmpty, counter := remainingOut.IsEmpty(counter, context);
 }
 
 
-method CheckUniverseElement<T>(U:Set<T>, S:SetSet<T>, certificate:SetSet<T>, remainingUniverse:Set<T>,
+method CheckUniverseElement<T>(U:Set<T>, certificate:SetSet<T>, remainingUniverse:Set<T>,
     ghost counter_in:nat, ghost weight:T -> nat, ghost n:nat)
     returns (covered:bool, remainingUniverseOut:Set<T>, remainingUniverseOutEmpty:bool, ghost counter:nat)
   // Progress in
   requires remainingUniverse.Model() != {}
   // Representation in
-  requires U.SizeBound(weight) <= n && S.SizeBound(weight) <= n && certificate.SizeBound(weight) <= n
+  requires U.SizeBound(weight) <= n && certificate.SizeBound(weight) <= n
   requires U.Valid()
-  requires S.Valid()
-  requires certificate.Init()
+  requires certificate.DefaultUniverse()
   requires remainingUniverse.Within(U)
-  requires certificate.Model() <= S.Model()
-  requires certificate.Cardinality() <= S.Cardinality()
-  requires certificate.UVolumeBound1() <= U.UVolumeBound()
   // State in
   requires IsCover(U.Model() - remainingUniverse.Model(), certificate.Model())
   // Progress out
@@ -314,16 +204,14 @@ method CheckUniverseElement<T>(U:Set<T>, S:SetSet<T>, certificate:SetSet<T>, rem
   ensures counter_in < counter
   ensures counter <= counter_in + BudgetCheckUniverseElement(n)
 {
-  ghost var context := BitSetCost(weight, n);
-  ghost var primitiveBudget := BudgetPrimitiveStep(n);
+  ghost var context := SetContext(weight, n);
+  ghost var primitiveBudget := BudgetOperation(n);
   remainingUniverse.within_bound(U, context);
-  var u:T;
-  u, counter := remainingUniverse.Pick(counter_in, context);
-  remainingUniverseOut, counter := remainingUniverse.Remove(u, counter, context);
+  var element:T;
+  element, counter := remainingUniverse.Pick(counter_in, context);
+  remainingUniverseOut, counter := remainingUniverse.Remove(element, counter, context);
 
-  var remainingCertificate:SetSet<T>;
-  remainingCertificate := certificate;
-
+  var remainingCertificate:SetSet<T> := certificate;
   var elementCovered:bool := false;
   var remainingCertificateEmpty:bool;
   remainingCertificateEmpty, counter := remainingCertificate.IsEmpty(counter, context);
@@ -335,14 +223,10 @@ method CheckUniverseElement<T>(U:Set<T>, S:SetSet<T>, certificate:SetSet<T>, rem
     decreases remainingCertificate.Cardinality()
     invariant remainingCertificateEmpty == (remainingCertificate.Model() == {})
     // Representation
-    invariant weight(u) <= n
+    invariant weight(element) <= n
     invariant remainingCertificate.Within(certificate)
-    invariant certificate.Init()
-    invariant S.Valid()
-    invariant certificate.Cardinality() <= S.Cardinality()
-    invariant certificate.UVolumeBound1() <= U.UVolumeBound()
     // State
-    invariant elementCovered == (exists i' | i' in certificate.Model() - remainingCertificate.Model() :: u in i')
+    invariant elementCovered == (exists member | member in certificate.Model() - remainingCertificate.Model() :: element in member)
     // Cost
     invariant counter_in < counter
     invariant counter <= LinearLoopBudget(setup, BudgetCheckCoverSet(n),
@@ -351,7 +235,7 @@ method CheckUniverseElement<T>(U:Set<T>, S:SetSet<T>, certificate:SetSet<T>, rem
     linear_loop_budget_step(setup, BudgetCheckCoverSet(n),
       certificate.Cardinality()-remainingCertificate.Cardinality());
     elementCovered, remainingCertificate, remainingCertificateEmpty, counter := CheckCoverSet(
-      U, S, certificate, remainingCertificate, u, counter, weight, n);
+      certificate, remainingCertificate, element, counter, weight, n);
   }
   linear_loop_budget_bound(setup, BudgetCheckCoverSet(n), certificate.Cardinality()-remainingCertificate.Cardinality(), n);
   covered := elementCovered;
@@ -359,42 +243,37 @@ method CheckUniverseElement<T>(U:Set<T>, S:SetSet<T>, certificate:SetSet<T>, rem
   remainingUniverseOut.within_bound(U, context);
   remainingUniverseOutEmpty, counter := remainingUniverseOut.IsEmpty(counter, context);
 
-  assert U.Model() - remainingUniverseOut.Model() == U.Model() - remainingUniverse.Model() + {u};
+  assert U.Model() - remainingUniverseOut.Model() == U.Model() - remainingUniverse.Model() + {element};
 }
 
 
-method CheckCoverSet<T>(U:Set<T>, S:SetSet<T>, certificate:SetSet<T>, remainingCertificate:SetSet<T>, u:T,
+method CheckCoverSet<T>(certificate:SetSet<T>, remainingCertificate:SetSet<T>, element:T,
     ghost counter_in:nat, ghost weight:T -> nat, ghost n:nat)
     returns (elementCovered:bool, remainingCertificateOut:SetSet<T>, remainingCertificateOutEmpty:bool, ghost counter:nat)
   // Progress in
   requires remainingCertificate.Model() != {}
   // Representation in
-  requires U.SizeBound(weight) <= n && S.SizeBound(weight) <= n && certificate.SizeBound(weight) <= n
-  requires weight(u) <= n
-  requires U.Valid()
-  requires S.Valid()
-  requires certificate.Valid()
+  requires certificate.SizeBound(weight) <= n
+  requires weight(element) <= n
   requires remainingCertificate.Within(certificate)
-  requires certificate.Cardinality() <= S.Cardinality()
-  requires certificate.UVolumeBound1() <= U.UVolumeBound()
   // State in
-  requires !(exists i' | i' in certificate.Model() - remainingCertificate.Model() :: u in i')
+  requires !(exists member | member in certificate.Model() - remainingCertificate.Model() :: element in member)
   // Progress out
   ensures remainingCertificateOut.Cardinality() == remainingCertificate.Cardinality() - 1
   ensures remainingCertificateOutEmpty == (remainingCertificateOut.Model() == {})
   // Representation out
   ensures remainingCertificateOut.Within(certificate)
   // State out
-  ensures elementCovered == (exists i' | i' in certificate.Model() - remainingCertificateOut.Model() :: u in i')
+  ensures elementCovered == (exists member | member in certificate.Model() - remainingCertificateOut.Model() :: element in member)
   // Cost
   ensures counter_in < counter
   ensures counter <= counter_in + BudgetCheckCoverSet(n)
 {
-  ghost var context := BitSetCost(weight, n);
+  ghost var context := SetContext(weight, n);
   remainingCertificate.within_bound(certificate, context);
-  var i:Set<T>;
-  i, counter := remainingCertificate.Pick(counter_in, context);
-  elementCovered, counter := i.Contains(u, counter, context);
-  remainingCertificateOut, counter := remainingCertificate.Remove(i, counter, context);
+  var member:Set<T>;
+  member, counter := remainingCertificate.Pick(counter_in, context);
+  elementCovered, counter := member.Contains(element, counter, context);
+  remainingCertificateOut, counter := remainingCertificate.Remove(member, counter, context);
   remainingCertificateOutEmpty, counter := remainingCertificateOut.IsEmpty(counter, context);
 }

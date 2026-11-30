@@ -120,17 +120,6 @@ lemma cdpc_certificate_node_count_bound<Q(!new)>(instance:CDPCModel<Q>, tree:Int
     instance.thresholds, instance.fitness.Keys, instance.questions, tree);
 }
 
-
-lemma cdpc_over_limit_not_certificate<Q(!new)>(instance:CDPCModel<Q>, tree:InterviewModel<Q>)
-  requires CDPCValidInstance(instance)
-  requires InterviewNodes(tree) > 2*|instance.fitness.Keys|*|instance.questions|+1
-  ensures !CDPCCertificate(instance, tree)
-{
-  if CDPCCertificate(instance, tree) {
-    cdpc_certificate_node_count_bound(instance, tree);
-  }
-}
-
 // Enumeration and uniqueness laws shared by verification and reductions.
 lemma sequence_multiplicity_sum_concat<Q(!new)>(
     left:seq<Candidate<Q>>,

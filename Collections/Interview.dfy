@@ -236,7 +236,7 @@ trait Interview<Q(==)> {
   // Every tree access uses one unit of work and has no external weighted operand.
   ghost function Cost(context:SetContext<Q>):(cost:nat)
     ensures (SizeBound(context.weight) <= context.bound)
-      ==> (cost <= BudgetPrimitiveStep(context.bound))
+      ==> (cost <= BudgetOperation(context.bound))
   {
     var size := Size(context.weight);
     collection_step_bound(1, size, 0, context.bound);
@@ -280,4 +280,4 @@ trait Interview<Q(==)> {
   }
 }
 
-ghost function CostNew_Interview(size:nat):nat { CostRepresentation(1, size) }
+ghost function CostNewInterview(size:nat):nat { CostRepresentation(1, size) }
