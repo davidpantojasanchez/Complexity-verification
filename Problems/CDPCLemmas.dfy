@@ -386,3 +386,412 @@ lemma multiplicity_sum_fibers<T(!new), Q(!new)>(items:set<T>, encode:T -> Candid
     multiplication_distributive(weight, |remaining|, |fiber|);
   }
 }
+
+// Label-bijection isomorphism for CDPC models and interviews.
+
+// Relabeling definitions
+
+ghost function {:opaque} RelabelCandidate<A, B>(candidate:Candidate<A>, f:map<A, B>): (relabeled:Candidate<B>)
+  requires candidate.Keys <= f.Keys && InjectiveMap(f)
+  ensures relabeled.Keys == ImageMap_set(candidate.Keys, f)
+  ensures forall q | q in candidate.Keys :: f[q] in relabeled && relabeled[f[q]] == candidate[q]
+{
+  map q | q in candidate.Keys :: f[q] := candidate[q]
+}
+
+ghost function RelabelCandidateSet<A, B>(candidates:set<Candidate<A>>, f:map<A, B>):set<Candidate<B>>
+  requires InjectiveMap(f)
+  requires forall c | c in candidates :: c.Keys <= f.Keys
+{
+  set c | c in candidates :: RelabelCandidate(c, f)
+}
+
+ghost function {:opaque} RelabelCandidateMap<A, B, R>(table:map<Candidate<A>, R>, f:map<A, B>): (relabeled:map<Candidate<B>, R>)
+  requires InjectiveMap(f)
+  requires forall c | c in table.Keys :: c.Keys <= f.Keys
+  ensures relabeled.Keys == RelabelCandidateSet(table.Keys, f)
+  ensures forall c | c in table.Keys ::
+    RelabelCandidate(c, f) in relabeled && relabeled[RelabelCandidate(c, f)] == table[c]
+{
+  assert forall c1, c2 | c1 in table.Keys && c2 in table.Keys && RelabelCandidate(c1, f) == RelabelCandidate(c2, f) :: c1 == c2 by {
+    forall c1, c2 | c1 in table.Keys && c2 in table.Keys && RelabelCandidate(c1, f) == RelabelCandidate(c2, f)
+      ensures c1 == c2
+    {
+      relabel_candidate_injective(c1, c2, f);
+    }
+  }
+  map c | c in table.Keys :: RelabelCandidate(c, f) := table[c]
+}
+
+ghost function RelabelCDPCModel<A(!new), B>(instance:CDPCModel<A>, f:map<A, B>):CDPCModel<B>
+  requires CDPCValidInstance(instance)
+  requires instance.questions <= f.Keys && InjectiveMap(f)
+{
+  CDPCModel(
+    ImageMap_set(instance.questions, f),
+    RelabelCandidateMap(instance.fitness, f),
+    RelabelCandidateMap(instance.multiplicity, f),
+    ImageMap_set(instance.privateQuestions, f),
+    instance.thresholds)
+}
+
+ghost function RelabelInterview<A, B>(tree:InterviewModel<A>, f:map<A, B>):InterviewModel<B>
+  requires InterviewQuestions(tree) <= f.Keys
+  decreases tree
+{
+  reveal InterviewQuestions();
+  match tree
+  case End => End
+  case Ask(question, whenTrue, whenFalse) =>
+    Ask(f[question], RelabelInterview(whenTrue, f), RelabelInterview(whenFalse, f))
+}
+
+// Relabeling lemmas
+
+lemma relabel_candidate_inverse<A, B>(candidate:Candidate<A>, f:map<A, B>)
+  requires candidate.Keys <= f.Keys && InjectiveMap(f)
+  ensures RelabelCandidate(candidate, f).Keys <= InverseMap(f).Keys
+  ensures RelabelCandidate(RelabelCandidate(candidate, f), InverseMap(f)) == candidate
+{
+  var inv := InverseMap(f);
+  var r := RelabelCandidate(candidate, f);
+  image_map_inverse_set(candidate.Keys, f);
+  var back := RelabelCandidate(r, inv);
+  assert back.Keys == candidate.Keys;
+  forall q | q in candidate.Keys ensures back[q] == candidate[q] {
+    assert f[q] in r && r[f[q]] == candidate[q];
+    assert inv[f[q]] == q;
+    assert back[inv[f[q]]] == r[f[q]];
+  }
+}
+
+lemma relabel_candidate_injective<A, B>(first:Candidate<A>, second:Candidate<A>, f:map<A, B>)
+  requires first.Keys <= f.Keys && second.Keys <= f.Keys && InjectiveMap(f)
+  requires RelabelCandidate(first, f) == RelabelCandidate(second, f)
+  ensures first == second
+{
+  relabel_candidate_inverse(first, f);
+  relabel_candidate_inverse(second, f);
+}
+
+lemma relabel_candidate_map_inverse<A, B, R>(table:map<Candidate<A>, R>, f:map<A, B>)
+  requires InjectiveMap(f)
+  requires forall c | c in table.Keys :: c.Keys <= f.Keys
+  ensures forall c' | c' in RelabelCandidateMap(table, f).Keys :: c'.Keys <= InverseMap(f).Keys
+  ensures RelabelCandidateMap(RelabelCandidateMap(table, f), InverseMap(f)) == table
+{
+  var inv := InverseMap(f);
+  var r := RelabelCandidateMap(table, f);
+  forall c' | c' in r.Keys ensures c'.Keys <= inv.Keys {
+    var c :| c in table.Keys && RelabelCandidate(c, f) == c';
+    relabel_candidate_inverse(c, f);
+  }
+  var back := RelabelCandidateMap(r, inv);
+  forall c | c in table.Keys ensures c in back.Keys && back[c] == table[c] {
+    var c' := RelabelCandidate(c, f);
+    relabel_candidate_inverse(c, f);
+    assert c' in r.Keys && r[c'] == table[c];
+    assert RelabelCandidate(c', inv) == c;
+  }
+  forall c | c in back.Keys ensures c in table.Keys {
+    var c' :| c' in r.Keys && c == RelabelCandidate(c', inv);
+    var c0 :| c0 in table.Keys && c' == RelabelCandidate(c0, f);
+    relabel_candidate_inverse(c0, f);
+    assert c == c0;
+  }
+}
+
+lemma cdpc_relabel_valid<A(!new), B(!new)>(instance:CDPCModel<A>, f:map<A, B>)
+  requires CDPCValidInstance(instance)
+  requires instance.questions <= f.Keys && InjectiveMap(f)
+  ensures CDPCValidInstance(RelabelCDPCModel(instance, f))
+{
+  var r := RelabelCDPCModel(instance, f);
+  assert r.fitness.Keys == r.multiplicity.Keys;
+  var sample :| sample in instance.fitness.Keys;
+  assert RelabelCandidate(sample, f) in r.fitness.Keys;
+  forall c' | c' in r.fitness.Keys
+    ensures c'.Keys == r.questions && r.multiplicity[c'] > 0
+  {
+    var c :| c in instance.fitness.Keys && c' == RelabelCandidate(c, f);
+    assert c.Keys == instance.questions && instance.multiplicity[c] > 0;
+  }
+  cdpc_valid_instance_definition(r);
+}
+
+lemma cdpc_relabel_inverse<A(!new), B(!new)>(instance:CDPCModel<A>, f:map<A, B>)
+  requires CDPCValidInstance(instance)
+  requires instance.questions <= f.Keys && InjectiveMap(f)
+  ensures CDPCValidInstance(RelabelCDPCModel(instance, f))
+  ensures RelabelCDPCModel(instance, f).questions <= InverseMap(f).Keys
+  ensures RelabelCDPCModel(RelabelCDPCModel(instance, f), InverseMap(f)) == instance
+{
+  cdpc_relabel_valid(instance, f);
+  image_map_inverse_set(instance.questions, f);
+  image_map_inverse_set(instance.privateQuestions, f);
+  relabel_candidate_map_inverse(instance.fitness, f);
+  relabel_candidate_map_inverse(instance.multiplicity, f);
+}
+
+lemma relabel_interview_fits<A, B>(tree:InterviewModel<A>, remaining:set<A>, f:map<A, B>)
+  requires remaining <= f.Keys && InjectiveMap(f)
+  requires InterviewFits(tree, remaining)
+  ensures InterviewQuestions(tree) <= f.Keys
+  ensures InterviewFits(RelabelInterview(tree, f), ImageMap_set(remaining, f))
+  decreases tree
+{
+  reveal InterviewFits(), InterviewQuestions();
+  match tree
+  case End =>
+  case Ask(q, whenTrue, whenFalse) =>
+    relabel_interview_fits(whenTrue, remaining - {q}, f);
+    relabel_interview_fits(whenFalse, remaining - {q}, f);
+    assert ImageMap_set(remaining - {q}, f) == ImageMap_set(remaining, f) - {f[q]};
+}
+
+lemma relabel_filter_candidates<A(!new), B(!new)>(
+    candidates:set<Candidate<A>>, question:A, answer:bool, f:map<A, B>)
+  requires InjectiveMap(f) && question in f.Keys
+  requires forall c | c in candidates :: c.Keys <= f.Keys
+  ensures FilterCandidates(RelabelCandidateSet(candidates, f), f[question], answer) ==
+          RelabelCandidateSet(FilterCandidates(candidates, question, answer), f)
+{
+  var left := FilterCandidates(RelabelCandidateSet(candidates, f), f[question], answer);
+  var right := RelabelCandidateSet(FilterCandidates(candidates, question, answer), f);
+  forall c' | c' in left ensures c' in right {
+    var c :| c in candidates && c' == RelabelCandidate(c, f);
+    assert f[question] in c'.Keys;
+    var q0 :| q0 in c.Keys && f[q0] == f[question];
+    assert q0 == question;
+    assert c[question] == c'[f[question]] == answer;
+    assert c in FilterCandidates(candidates, question, answer);
+  }
+  forall c' | c' in right ensures c' in left {
+    var c :| c in FilterCandidates(candidates, question, answer) && c' == RelabelCandidate(c, f);
+    assert f[question] in c' && c'[f[question]] == answer;
+  }
+}
+
+lemma relabel_sequence_multiplicity_sum<A(!new), B(!new)>(
+    enumeration:seq<Candidate<A>>, multiplicity:map<Candidate<A>, nat>,
+    f:map<A, B>, encode:Candidate<A> -> Candidate<B>)
+  requires InjectiveMap(f)
+  requires forall c | c in multiplicity.Keys :: c.Keys <= f.Keys
+  requires forall c | c in enumeration :: c in multiplicity.Keys
+  requires forall c | c in multiplicity.Keys :: encode(c) == RelabelCandidate(c, f)
+  ensures forall c' | c' in MapSeq(enumeration, encode) :: c' in RelabelCandidateMap(multiplicity, f).Keys
+  ensures SequenceMultiplicitySum(MapSeq(enumeration, encode), RelabelCandidateMap(multiplicity, f)) ==
+          SequenceMultiplicitySum(enumeration, multiplicity)
+  decreases |enumeration|
+{
+  if |enumeration| > 0 {
+    relabel_sequence_multiplicity_sum(enumeration[1..], multiplicity, f, encode);
+    var head := enumeration[0];
+    var mapped := MapSeq(enumeration, encode);
+    assert mapped == [encode(head)] + MapSeq(enumeration[1..], encode);
+    assert mapped[0] == RelabelCandidate(head, f);
+    assert mapped[1..] == MapSeq(enumeration[1..], encode);
+  }
+}
+
+lemma relabel_multiplicity_sum<A(!new), B(!new)>(
+    candidates:set<Candidate<A>>, multiplicity:map<Candidate<A>, nat>,
+    sum:nat, f:map<A, B>)
+  requires InjectiveMap(f)
+  requires candidates <= multiplicity.Keys
+  requires forall c | c in multiplicity.Keys :: c.Keys <= f.Keys
+  requires MultiplicitySum(candidates, multiplicity, sum)
+  ensures MultiplicitySum(RelabelCandidateSet(candidates, f), RelabelCandidateMap(multiplicity, f), sum)
+{
+  reveal MultiplicitySum();
+  var enumeration :| multiset(enumeration) == multiset(candidates) &&
+    (forall c | c in enumeration :: c in multiplicity.Keys) &&
+    sum == SequenceMultiplicitySum(enumeration, multiplicity);
+  var encode := (c:Candidate<A>) => if c.Keys <= f.Keys then RelabelCandidate(c, f) else map[];
+  forall c1, c2 | c1 in candidates && c2 in candidates && encode(c1) == encode(c2)
+    ensures c1 == c2
+  {
+    relabel_candidate_injective(c1, c2, f);
+  }
+  assert Image_set(candidates, encode) == RelabelCandidateSet(candidates, f);
+  injective_map_seq_multiset(enumeration, candidates, encode);
+  relabel_sequence_multiplicity_sum(enumeration, multiplicity, f, encode);
+  var mapped := MapSeq(enumeration, encode);
+  assert multiset(mapped) == multiset(RelabelCandidateSet(candidates, f));
+  assert sum == SequenceMultiplicitySum(mapped, RelabelCandidateMap(multiplicity, f));
+}
+
+lemma relabel_fit_sum<A(!new), B(!new)>(
+    candidates:set<Candidate<A>>, fitness:map<Candidate<A>, bool>,
+    multiplicity:map<Candidate<A>, nat>, sum:nat, f:map<A, B>)
+  requires InjectiveMap(f) && fitness.Keys == multiplicity.Keys
+  requires candidates <= multiplicity.Keys
+  requires forall c | c in multiplicity.Keys :: c.Keys <= f.Keys
+  requires FitSum(candidates, fitness, multiplicity, sum)
+  ensures FitSum(RelabelCandidateSet(candidates, f), RelabelCandidateMap(fitness, f), RelabelCandidateMap(multiplicity, f), sum)
+{
+  reveal FitSum();
+  var filtered := set c | c in candidates && c in fitness && fitness[c] :: c;
+  var rFiltered := set c' | c' in RelabelCandidateSet(candidates, f) &&
+    c' in RelabelCandidateMap(fitness, f) && RelabelCandidateMap(fitness, f)[c'] :: c';
+  assert rFiltered == RelabelCandidateSet(filtered, f) by {
+    forall c' | c' in rFiltered ensures c' in RelabelCandidateSet(filtered, f) {
+      var c :| c in candidates && c' == RelabelCandidate(c, f);
+      assert RelabelCandidateMap(fitness, f)[c'] == fitness[c];
+    }
+    forall c' | c' in RelabelCandidateSet(filtered, f) ensures c' in rFiltered {
+      var c :| c in filtered && c' == RelabelCandidate(c, f);
+      assert RelabelCandidateMap(fitness, f)[c'] == fitness[c];
+    }
+  }
+  relabel_multiplicity_sum(filtered, multiplicity, sum, f);
+}
+
+lemma relabel_private_sum<A(!new), B(!new)>(
+    candidates:set<Candidate<A>>, question:A,
+    multiplicity:map<Candidate<A>, nat>, sum:nat, f:map<A, B>)
+  requires InjectiveMap(f) && question in f.Keys
+  requires candidates <= multiplicity.Keys
+  requires forall c | c in multiplicity.Keys :: c.Keys <= f.Keys
+  requires PrivateSum(candidates, question, multiplicity, sum)
+  ensures PrivateSum(RelabelCandidateSet(candidates, f), f[question], RelabelCandidateMap(multiplicity, f), sum)
+{
+  reveal PrivateSum();
+  var filtered := set c | c in candidates && question in c && c[question] :: c;
+  var rFiltered := set c' | c' in RelabelCandidateSet(candidates, f) &&
+    f[question] in c' && c'[f[question]] :: c';
+  assert rFiltered == RelabelCandidateSet(filtered, f) by {
+    forall c' | c' in rFiltered ensures c' in RelabelCandidateSet(filtered, f) {
+      var c :| c in candidates && c' == RelabelCandidate(c, f);
+      var q0 :| q0 in c.Keys && f[q0] == f[question];
+      assert q0 == question && c[question] == c'[f[question]];
+    }
+    forall c' | c' in RelabelCandidateSet(filtered, f) ensures c' in rFiltered {
+      var c :| c in filtered && c' == RelabelCandidate(c, f);
+      assert f[question] in c' && c'[f[question]] == c[question];
+    }
+  }
+  relabel_multiplicity_sum(filtered, multiplicity, sum, f);
+}
+
+lemma relabel_cdpc_semantics<A(!new), B(!new)>(
+    fitness:map<Candidate<A>, bool>, multiplicity:map<Candidate<A>, nat>,
+    privateQuestions:set<A>, thresholds:CDPCThresholds<real>,
+    candidates:set<Candidate<A>>, tree:InterviewModel<A>, f:map<A, B>)
+  requires InjectiveMap(f) && fitness.Keys == multiplicity.Keys
+  requires privateQuestions <= f.Keys && InterviewQuestions(tree) <= f.Keys
+  requires candidates != {} && candidates <= multiplicity.Keys
+  requires forall c | c in multiplicity.Keys :: c.Keys <= f.Keys
+  requires CDPCInterviewSemantics(fitness, multiplicity, privateQuestions, thresholds, candidates, tree)
+  ensures RelabelCandidateSet(candidates, f) != {}
+  ensures CDPCInterviewSemantics(
+    RelabelCandidateMap(fitness, f), RelabelCandidateMap(multiplicity, f),
+    ImageMap_set(privateQuestions, f), thresholds,
+    RelabelCandidateSet(candidates, f), RelabelInterview(tree, f))
+  decreases tree, 0
+{
+  reveal CDPCInterviewSemantics(), InterviewQuestions();
+  var sample :| sample in candidates;
+  assert RelabelCandidate(sample, f) in RelabelCandidateSet(candidates, f);
+  match tree
+  case End =>
+    var totalSum:nat, fitSum:nat :|
+      MultiplicitySum(candidates, multiplicity, totalSum) &&
+      FitSum(candidates, fitness, multiplicity, fitSum) &&
+      ((fitSum as real) <= thresholds.fitnessLower * (totalSum as real) ||
+       thresholds.fitnessUpper * (totalSum as real) <= (fitSum as real));
+    relabel_multiplicity_sum(candidates, multiplicity, totalSum, f);
+    relabel_fit_sum(candidates, fitness, multiplicity, fitSum, f);
+    var pTotal:nat :| MultiplicitySum(candidates, multiplicity, pTotal) &&
+      (forall q | q in privateQuestions ::
+        exists pSum:nat | PrivateSum(candidates, q, multiplicity, pSum) ::
+          thresholds.privateLower * (pTotal as real) <= (pSum as real) <= thresholds.privateUpper * (pTotal as real));
+    relabel_multiplicity_sum(candidates, multiplicity, pTotal, f);
+    forall q' | q' in ImageMap_set(privateQuestions, f)
+      ensures exists pSum:nat | PrivateSum(RelabelCandidateSet(candidates, f), q', RelabelCandidateMap(multiplicity, f), pSum) ::
+        thresholds.privateLower * (pTotal as real) <= (pSum as real) <= thresholds.privateUpper * (pTotal as real)
+    {
+      var q :| q in privateQuestions && f[q] == q';
+      var pSum:nat :| PrivateSum(candidates, q, multiplicity, pSum) &&
+        thresholds.privateLower * (pTotal as real) <= (pSum as real) <= thresholds.privateUpper * (pTotal as real);
+      relabel_private_sum(candidates, q, multiplicity, pSum, f);
+    }
+  case Ask(q, whenTrue, whenFalse) =>
+    relabel_cdpc_branch(fitness, multiplicity, privateQuestions, thresholds,
+      FilterCandidates(candidates, q, true), whenTrue, f);
+    relabel_cdpc_branch(fitness, multiplicity, privateQuestions, thresholds,
+      FilterCandidates(candidates, q, false), whenFalse, f);
+    relabel_filter_candidates(candidates, q, true, f);
+    relabel_filter_candidates(candidates, q, false, f);
+}
+
+lemma relabel_cdpc_branch<A(!new), B(!new)>(
+    fitness:map<Candidate<A>, bool>, multiplicity:map<Candidate<A>, nat>,
+    privateQuestions:set<A>, thresholds:CDPCThresholds<real>,
+    candidates:set<Candidate<A>>, tree:InterviewModel<A>, f:map<A, B>)
+  requires InjectiveMap(f) && fitness.Keys == multiplicity.Keys
+  requires privateQuestions <= f.Keys && InterviewQuestions(tree) <= f.Keys
+  requires candidates <= multiplicity.Keys
+  requires forall c | c in multiplicity.Keys :: c.Keys <= f.Keys
+  requires CDPCBranch(fitness, multiplicity, privateQuestions, thresholds, candidates, tree)
+  ensures CDPCBranch(
+    RelabelCandidateMap(fitness, f), RelabelCandidateMap(multiplicity, f),
+    ImageMap_set(privateQuestions, f), thresholds,
+    RelabelCandidateSet(candidates, f), RelabelInterview(tree, f))
+  decreases tree, 1
+{
+  reveal CDPCBranch();
+  if candidates == {} {
+    assert RelabelCandidateSet(candidates, f) == {};
+  } else {
+    var sample :| sample in candidates;
+    assert RelabelCandidate(sample, f) in RelabelCandidateSet(candidates, f);
+    var pTotal:nat :| MultiplicitySum(candidates, multiplicity, pTotal) &&
+      (forall q | q in privateQuestions ::
+        exists pSum:nat | PrivateSum(candidates, q, multiplicity, pSum) ::
+          thresholds.privateLower * (pTotal as real) <= (pSum as real) <= thresholds.privateUpper * (pTotal as real));
+    relabel_multiplicity_sum(candidates, multiplicity, pTotal, f);
+    forall q' | q' in ImageMap_set(privateQuestions, f)
+      ensures exists pSum:nat | PrivateSum(RelabelCandidateSet(candidates, f), q', RelabelCandidateMap(multiplicity, f), pSum) ::
+        thresholds.privateLower * (pTotal as real) <= (pSum as real) <= thresholds.privateUpper * (pTotal as real)
+    {
+      var q :| q in privateQuestions && f[q] == q';
+      var pSum:nat :| PrivateSum(candidates, q, multiplicity, pSum) &&
+        thresholds.privateLower * (pTotal as real) <= (pSum as real) <= thresholds.privateUpper * (pTotal as real);
+      relabel_private_sum(candidates, q, multiplicity, pSum, f);
+    }
+    relabel_cdpc_semantics(fitness, multiplicity, privateQuestions, thresholds, candidates, tree, f);
+  }
+}
+
+lemma cdpc_relabel_forward<A(!new), B(!new)>(instance:CDPCModel<A>, f:map<A, B>)
+  requires CDPCValidInstance(instance)
+  requires instance.questions <= f.Keys && InjectiveMap(f)
+  requires CDPC(instance)
+  ensures CDPCValidInstance(RelabelCDPCModel(instance, f))
+  ensures CDPC(RelabelCDPCModel(instance, f))
+{
+  cdpc_relabel_valid(instance, f);
+  var r := RelabelCDPCModel(instance, f);
+  var tree :| CDPCCertificate(instance, tree);
+  relabel_interview_fits(tree, instance.questions, f);
+  relabel_cdpc_semantics(instance.fitness, instance.multiplicity,
+    instance.privateQuestions, instance.thresholds, instance.fitness.Keys, tree, f);
+  assert CDPCCertificate(r, RelabelInterview(tree, f));
+}
+
+lemma cdpc_relabel_equivalence<A(!new), B(!new)>(instance:CDPCModel<A>, f:map<A, B>)
+  requires CDPCValidInstance(instance)
+  requires instance.questions <= f.Keys && InjectiveMap(f)
+  ensures CDPCValidInstance(RelabelCDPCModel(instance, f))
+  ensures CDPC(instance) <==> CDPC(RelabelCDPCModel(instance, f))
+{
+  cdpc_relabel_inverse(instance, f);
+  var r := RelabelCDPCModel(instance, f);
+  if CDPC(instance) {
+    cdpc_relabel_forward(instance, f);
+  }
+  if CDPC(r) {
+    cdpc_relabel_forward(r, InverseMap(f));
+  }
+}

@@ -1,25 +1,116 @@
 include "Arithmetic.dfy"
 
-// The coefficient and degree are fixed before quantifying over the domain.
-// A partial measured function is allowed, but must be defined throughout that domain.
-ghost predicate HasPolynomialBound<X(!new)>(
-    domain:X -> bool, size:X -> nat, value:X --> nat, coefficient:nat, degree:nat)
+// The coefficient and degree are fixed before quantifying over all sizes.
+ghost predicate HasPolynomialBound(value:nat -> nat, coefficient:nat, degree:nat)
 {
   coefficient > 0 &&
-  forall x:X | domain(x) ::
-    value.requires(x) && value(x) <= coefficient * NatPower(size(x)+1, degree)
+  forall n:nat :: value(n) <= coefficient * NatPower(n+1, degree)
 }
 
-ghost predicate IsPolynomial<X(!new)>(domain:X -> bool, size:X -> nat, value:X --> nat)
+ghost predicate {:opaque} IsPolynomial(value:nat -> nat)
 {
-  exists coefficient:nat, degree:nat :: HasPolynomialBound(domain, size, value, coefficient, degree)
+  exists coefficient:nat, degree:nat :: HasPolynomialBound(value, coefficient, degree)
 }
 
-lemma polynomial_witness<X(!new)>(
-    domain:X -> bool, size:X -> nat, value:X --> nat, coefficient:nat, degree:nat)
-  requires HasPolynomialBound(domain, size, value, coefficient, degree)
-  ensures IsPolynomial(domain, size, value)
+lemma polynomial_witness(value:nat -> nat, coefficient:nat, degree:nat)
+  requires HasPolynomialBound(value, coefficient, degree)
+  ensures IsPolynomial(value)
+{
+  reveal IsPolynomial();
+}
+
+ghost function ShortCertificateTimeCoefficient(
+    verifyCoefficient:nat, verifyDegree:nat, certificateCoefficient:nat):nat
+{
+  verifyCoefficient * NatPower(certificateCoefficient + 2, verifyDegree)
+}
+
+ghost function ShortCertificateTimeDegree(verifyDegree:nat, certificateDegree:nat):nat
+{
+  (if certificateDegree == 0 then 1 else certificateDegree) * verifyDegree
+}
+
+ghost function ShortCertificateTimeBound(
+    n:nat, verifyCoefficient:nat, verifyDegree:nat,
+    certificateCoefficient:nat, certificateDegree:nat):nat
+{
+  ShortCertificateTimeCoefficient(verifyCoefficient, verifyDegree, certificateCoefficient) *
+    NatPower(n + 1, ShortCertificateTimeDegree(verifyDegree, certificateDegree))
+}
+
+lemma polynomial_bound_at(value:nat -> nat, coefficient:nat, degree:nat, n:nat)
+  requires HasPolynomialBound(value, coefficient, degree)
+  ensures value(n) <= coefficient * NatPower(n + 1, degree)
 {}
+
+lemma short_certificate_time_scalar_bound(
+    verifyValue:nat, verifyCoefficient:nat, verifyDegree:nat,
+    certificateCoefficient:nat, certificateDegree:nat,
+    instanceSize:nat, certificateSize:nat)
+  requires certificateSize <= certificateCoefficient * NatPower(instanceSize + 1, certificateDegree)
+  requires verifyValue <= verifyCoefficient * NatPower(instanceSize + certificateSize + 1, verifyDegree)
+  ensures verifyValue <=
+    ShortCertificateTimeBound(instanceSize, verifyCoefficient, verifyDegree,
+      certificateCoefficient, certificateDegree)
+{
+  var input := instanceSize + certificateSize;
+  var certDegree := if certificateDegree == 0 then 1 else certificateDegree;
+  var basePower := NatPower(instanceSize + 1, certDegree);
+  polynomial_degree_weaken(instanceSize, certificateSize, certificateCoefficient, certificateDegree, certDegree);
+  monomial_bound(instanceSize, instanceSize, 1, certDegree);
+  assert instanceSize == NatPower(instanceSize, 1) by {
+    assert NatPower(instanceSize, 0) == 1;
+  }
+  sum_two_scaled_bound(instanceSize, certificateSize, 1, certificateCoefficient, basePower);
+  polynomial_size_substitution(
+    instanceSize, input, verifyValue,
+    1 + certificateCoefficient, certDegree,
+    verifyCoefficient, verifyDegree);
+  assert (1 + certificateCoefficient) + 1 == certificateCoefficient + 2;
+}
+
+// Compose a polynomial verifier budget (in instance + certificate size) with a
+// polynomial certificate-size bound to obtain a bound in instance size alone.
+lemma short_certificate_time_bound(
+    verifyBudget:nat -> nat, certificateBudget:nat -> nat,
+    verifyCoefficient:nat, verifyDegree:nat,
+    certificateCoefficient:nat, certificateDegree:nat,
+    instanceSize:nat, certificateSize:nat)
+  requires HasPolynomialBound(verifyBudget, verifyCoefficient, verifyDegree)
+  requires HasPolynomialBound(certificateBudget, certificateCoefficient, certificateDegree)
+  requires certificateSize <= certificateBudget(instanceSize)
+  ensures verifyBudget(instanceSize + certificateSize) <=
+    ShortCertificateTimeBound(instanceSize, verifyCoefficient, verifyDegree,
+      certificateCoefficient, certificateDegree)
+{
+  polynomial_bound_at(certificateBudget, certificateCoefficient, certificateDegree, instanceSize);
+  polynomial_bound_at(verifyBudget, verifyCoefficient, verifyDegree, instanceSize + certificateSize);
+  short_certificate_time_scalar_bound(
+    verifyBudget(instanceSize + certificateSize),
+    verifyCoefficient, verifyDegree,
+    certificateCoefficient, certificateDegree,
+    instanceSize, certificateSize);
+}
+
+lemma short_certificate_time_is_polynomial(
+    shortBudget:nat -> nat,
+    verifyCoefficient:nat, verifyDegree:nat,
+    certificateCoefficient:nat, certificateDegree:nat)
+  requires verifyCoefficient > 0
+  requires forall n:nat :: shortBudget(n) <= ShortCertificateTimeBound(
+    n, verifyCoefficient, verifyDegree, certificateCoefficient, certificateDegree)
+  ensures HasPolynomialBound(shortBudget,
+    ShortCertificateTimeCoefficient(verifyCoefficient, verifyDegree, certificateCoefficient),
+    ShortCertificateTimeDegree(verifyDegree, certificateDegree))
+  ensures IsPolynomial(shortBudget)
+{
+  var coeff := ShortCertificateTimeCoefficient(verifyCoefficient, verifyDegree, certificateCoefficient);
+  var deg := ShortCertificateTimeDegree(verifyDegree, certificateDegree);
+  monomial_bound(0, certificateCoefficient + 1, 0, verifyDegree);
+  assert 1 <= NatPower(certificateCoefficient + 2, verifyDegree);
+  assert coeff > 0;
+  polynomial_witness(shortBudget, coeff, deg);
+}
 
 // Every lower monomial fits the same envelope, including n=0 and degree=0.
 lemma monomial_bound(n:nat, bound:nat, exponent:nat, degree:nat)
@@ -126,4 +217,76 @@ lemma polynomial_sum_bound(n:nat, x:nat, y:nat, cx:nat, cy:nat,
   polynomial_degree_weaken(n, x, cx, dx, degree);
   polynomial_degree_weaken(n, y, cy, dy, degree);
   sum_two_scaled_bound(x, y, cx, cy, NatPower(n+1, degree));
+}
+
+// Monotonicity and closure of monotonic polynomial budgets under composition and sum.
+ghost predicate {:opaque} IsMonotonic(value:nat -> nat)
+{
+  forall a:nat, b:nat :: a <= b ==> value(a) <= value(b)
+}
+
+lemma monotonic_apply(value:nat -> nat, lower:nat, upper:nat)
+  requires IsMonotonic(value)
+  requires lower <= upper
+  ensures value(lower) <= value(upper)
+{
+  reveal IsMonotonic();
+}
+
+lemma power_budget_is_monotonic(value:nat -> nat, coefficient:nat, degree:nat)
+  requires forall n:nat :: value(n) == coefficient * NatPower(n + 1, degree)
+  ensures IsMonotonic(value)
+{
+  reveal IsMonotonic();
+  forall a:nat, b:nat | a <= b
+    ensures value(a) <= value(b)
+  {
+    polynomial_base_monotonic(a + 1, b + 1, degree);
+    nat_multiplication_monotonic(coefficient, NatPower(a + 1, degree), NatPower(b + 1, degree));
+  }
+}
+
+lemma compose_polynomial_monotonic(composed:nat -> nat, outer:nat -> nat, inner:nat -> nat)
+  requires IsPolynomial(outer) && IsMonotonic(outer)
+  requires IsPolynomial(inner) && IsMonotonic(inner)
+  requires forall n:nat :: composed(n) == outer(inner(n))
+  ensures IsPolynomial(composed)
+  ensures IsMonotonic(composed)
+{
+  reveal IsPolynomial(), IsMonotonic();
+  var cOuter:nat, dOuter:nat :| HasPolynomialBound(outer, cOuter, dOuter);
+  var cInner:nat, dInner:nat :| HasPolynomialBound(inner, cInner, dInner);
+  var coeff := cOuter * NatPower(cInner + 1, dOuter);
+  var deg := dInner * dOuter;
+  monomial_bound(0, cInner, 0, dOuter);
+  assert coeff > 0;
+  forall n:nat
+    ensures composed(n) <= coeff * NatPower(n + 1, deg)
+  {
+    polynomial_bound_at(inner, cInner, dInner, n);
+    polynomial_bound_at(outer, cOuter, dOuter, inner(n));
+    polynomial_size_substitution(n, inner(n), outer(inner(n)), cInner, dInner, cOuter, dOuter);
+  }
+  assert HasPolynomialBound(composed, coeff, deg);
+}
+
+lemma sum_polynomial_monotonic(total:nat -> nat, first:nat -> nat, second:nat -> nat)
+  requires IsPolynomial(first) && IsMonotonic(first)
+  requires IsPolynomial(second) && IsMonotonic(second)
+  requires forall n:nat :: total(n) == first(n) + second(n)
+  ensures IsPolynomial(total)
+  ensures IsMonotonic(total)
+{
+  reveal IsPolynomial(), IsMonotonic();
+  var c1:nat, d1:nat :| HasPolynomialBound(first, c1, d1);
+  var c2:nat, d2:nat :| HasPolynomialBound(second, c2, d2);
+  var deg := if d1 <= d2 then d2 else d1;
+  forall n:nat
+    ensures total(n) <= (c1 + c2) * NatPower(n + 1, deg)
+  {
+    polynomial_bound_at(first, c1, d1, n);
+    polynomial_bound_at(second, c2, d2, n);
+    polynomial_sum_bound(n, first(n), second(n), c1, c2, d1, d2, deg);
+  }
+  assert HasPolynomialBound(total, c1 + c2, deg);
 }

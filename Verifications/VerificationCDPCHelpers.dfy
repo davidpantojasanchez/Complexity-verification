@@ -1,4 +1,4 @@
-include "../Budgets/CDPCBudgets.dfy"
+include "../Budgets/BudgetsCDPC.dfy"
 include "../Problems/CDPCRepresentation.dfy"
 include "../Foundations/ExactCollectionSizes.dfy"
 include "../Foundations/CollectionLaws.dfy"
@@ -74,7 +74,7 @@ method {:isolate_assertions} CheckPrivateSafe<Q(!new)>(
   requires candidates.Valid()
   requires multiplicity.Valid()
   requires candidates.Keys() <= multiplicity.Keys()
-  requires privateQuestions.DefaultUniverse()
+  requires privateQuestions.Valid()
   // State in
   requires privateQuestions.SizeBound(weight) <= n
   requires candidates.SizeBound(weight, BoolBits, BoolBits) <= n

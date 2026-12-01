@@ -1,4 +1,4 @@
-include "Rationals.dfy"
+include "Rational.dfy"
 
 // Native-value arithmetic with explicit length-sensitive accounting. These
 // budgets model elementary binary algorithms; the native operators below are

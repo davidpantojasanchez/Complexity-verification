@@ -1,4 +1,4 @@
-include "../Budgets/SetCoverBudgets.dfy"
+include "../Budgets/BudgetsSetCover.dfy"
 include "../Problems/SetSystemRepresentation.dfy"
 include "../Arithmetic/CostedArithmetic.dfy"
 include "../Collections/ConcreteSet.dfy"
@@ -9,15 +9,14 @@ include "../Foundations/CollectionLaws.dfy"
 include "../Foundations/LoopCosts.dfy"
 
 /*
-To prove the NP membership of Set Cover, we need to demonstrate the following:
-(1) Short-certificate completeness: Every positive instance has a polynomial correct certificate.
-(2) Absence of false positives: No admissible certificate wrongly accepts a negative instance.
-(3) Complete polynomial verification: The verifier runs in polynomial time (with respect to the
-    instance and the certificate), including rejects, for every instance and certificate.
-SetCoverHasShortCertificate partly* proves (1).
-VerifySetCover proves (2) and partly* (3).
-*For (1) and (3), here we prove a Budget...(instance) bound, which then is proven polynomial with
-the generic predicate IsPolynomial in SetCoverBudgets.dfy.
+NP membership of Set Cover in the weighted counter model:
+(1) Short-certificate completeness: every positive valid instance has a correct
+    certificate whose size is bounded by a polynomial in the instance size.
+(2) Absence of false positives: no certificate wrongly accepts a negative instance.
+(3) Total polynomial verification: the verifier runs in polynomial time in the
+    combined instance + certificate size on all inputs, including rejects.
+SetCoverHasShortCertificate proves (1), and VerifySetCover proves (2) and (3),
+including IsPolynomial witnesses from BudgetsSetCover.dfy.
 */
 
 // Every positive instance has an initialized, correct certificate of polynomial size.
@@ -30,7 +29,11 @@ ghost method SetCoverHasShortCertificate<T>(instance:SetSystemInstance<T>) retur
   ensures SetCoverCertificate(instance.Model(), certificate.Model())
   ensures forall weight:T -> nat ::
     certificate.Size(weight) <= BudgetSetCoverCertificateSize(instance.Size(weight))
+  ensures IsPolynomial(BudgetSetCoverCertificateSize)
 {
+  assert IsPolynomial(BudgetSetCoverCertificateSize) by {
+    set_cover_certificate_size_is_polynomial();
+  }
   var certificateModel :| certificateModel <= instance.sets.Model() && SetCoverCertificate(instance.Model(), certificateModel);
   certificate := new ConcreteSetSet<T>(certificateModel);
   forall weight:T -> nat
@@ -42,7 +45,8 @@ ghost method SetCoverHasShortCertificate<T>(instance:SetSystemInstance<T>) retur
 
 
 // Polynomial verification of certificates, ensuring the absence of false positives.
-method VerifySetCover<T>(instance:SetSystemInstance<T>, certificate:SetSet<T>, ghost weight:T -> nat)
+method VerifySetCover<T>(
+    instance:SetSystemInstance<T>, certificate:SetSet<T>, ghost weight:T -> nat, ghost counter_in:nat := 0)
     returns (accepted:bool, ghost counter:nat)
   // Representation in
   requires instance.universe.DefaultUniverse() && instance.sets.DefaultUniverse() && certificate.DefaultUniverse()
@@ -52,8 +56,12 @@ method VerifySetCover<T>(instance:SetSystemInstance<T>, certificate:SetSet<T>, g
   ensures accepted == SetCoverCertificate(instance.Model(), certificate.Model())
   ensures accepted ==> SetCover(instance.Model())
   // Cost
-  ensures 0 < counter <= BudgetVerifySetCover(SetCoverInputSize(instance, certificate, weight))
+  ensures counter_in < counter <= counter_in + BudgetVerifySetCover(SetCoverInputSize(instance, certificate, weight))
+  ensures IsPolynomial(BudgetVerifySetCover)
 {
+  assert IsPolynomial(BudgetVerifySetCover) by {
+    verify_set_cover_is_polynomial();
+  }
   var U, S, k := instance.universe, instance.sets, instance.k;
   verify_set_cover_input_bound(instance, certificate, weight);
   ghost var n := SetCoverInputSizeBound(instance, certificate, weight);
@@ -61,7 +69,7 @@ method VerifySetCover<T>(instance:SetSystemInstance<T>, certificate:SetSet<T>, g
   ghost var primitiveBudget := BudgetOperation(n);
 
   var certificateCardinality:nat;
-  certificateCardinality, counter := certificate.Count(0, context);
+  certificateCardinality, counter := certificate.Count(counter_in, context);
   var fits:bool;
   nat_bits_linear_bound(certificateCardinality);
   fits, counter := LessEqualNat(certificateCardinality, k, counter);
@@ -80,7 +88,7 @@ method VerifySetCover<T>(instance:SetSystemInstance<T>, certificate:SetSet<T>, g
   var remainingUniverseEmpty:bool;
   remainingUniverseEmpty, counter := remainingUniverse.IsEmpty(counter, context);
 
-  ghost var loopBase := 3*primitiveBudget + BudgetIsSubset(n);
+  ghost var loopBase := counter_in + 3*primitiveBudget + BudgetIsSubset(n);
   linear_loop_budget_zero(loopBase, BudgetCheckUniverseElement(n));
   while (!remainingUniverseEmpty && accepted)
     // Progress
@@ -91,7 +99,7 @@ method VerifySetCover<T>(instance:SetSystemInstance<T>, certificate:SetSet<T>, g
     // State
     invariant accepted == IsCover(U.Model() - remainingUniverse.Model(), certificate.Model())
     // Cost
-    invariant 0 < counter
+    invariant counter_in < counter
     invariant counter <= LinearLoopBudget(loopBase, BudgetCheckUniverseElement(n),
       U.Cardinality() - remainingUniverse.Cardinality())
   {
@@ -108,7 +116,7 @@ method IsSubset<T>(subset:SetSet<T>, superset:SetSet<T>, ghost counter_in:nat, g
     returns (contained:bool, ghost counter:nat)
   // Representation in
   requires subset.SizeBound(weight) <= n && superset.SizeBound(weight) <= n
-  requires subset.DefaultUniverse() && superset.Valid()
+  requires subset.Valid() && superset.Valid()
   // State out
   ensures contained == (subset.Model() <= superset.Model())
   // Cost
@@ -189,7 +197,7 @@ method CheckUniverseElement<T>(U:Set<T>, certificate:SetSet<T>, remainingUnivers
   // Representation in
   requires U.SizeBound(weight) <= n && certificate.SizeBound(weight) <= n
   requires U.Valid()
-  requires certificate.DefaultUniverse()
+  requires certificate.Valid()
   requires remainingUniverse.Within(U)
   // State in
   requires IsCover(U.Model() - remainingUniverse.Model(), certificate.Model())

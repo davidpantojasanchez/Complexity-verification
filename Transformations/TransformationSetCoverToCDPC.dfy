@@ -1,4 +1,4 @@
-include "../Budgets/CDPCBudgets.dfy"
+include "../Budgets/BudgetsCDPC.dfy"
 include "../Problems/CDPCRepresentation.dfy"
 include "../Problems/SetSystemRepresentation.dfy"
 include "../Arithmetic/CostedArithmetic.dfy"
@@ -12,23 +12,17 @@ include "../Collections/ConcreteSet.dfy"
 include "../Collections/ConcreteMap.dfy"
 
 /*
-To prove the NP-hardness of CDPC, we have:
-(1) Mathematically reduced the known NP-hard problem Set Cover to CDPC.
-(2) Demonstrated that the transformation used in the reduction is polynomial.
-(3) Demonstrated that the result of the transformation is polynomial.
-Note that one could argue that (3) is redundant because (2) implies (3).
-Still, we have chosen to prove (3) independently for completeness.
-(1) is proven in ReductionSetCoverToCDPC.dfy.
-(2) is partly* proven with TransformSetCoverToCDPC, which implements the defined
-mathematical reduction in a time bounded by BudgetTransformSetCoverToCDPC.
-(3) is partly* proven with TransformSetCoverToCDPC, which bounds the size of the
-resulting problem with BudgetSetCoverToCDPCOutputSize.
-*Similarly to the rest of the polynomiality proofs, these bounding functions are
-proven polynomial in CDPCBudgets.dfy.
+Relative NP-hardness of CDPC via polynomial-time many-one reduction from Set Cover
+in the weighted counter model:
+(1) Output validity and answer equivalence (set_cover_to_cdpc in ReductionSetCoverToCDPC.dfy).
+(2) Polynomial transformation cost (with IsPolynomial from BudgetsCDPC.dfy).
+(3) Polynomial output size (with IsPolynomial from BudgetsCDPC.dfy).
+TransformSetCoverToCDPC combines all three guarantees in its public contract.
 */
 
 // Transformation method that implements the mathematical reduction defined in ReductionSetCoverToCDPC.dfy.
-method {:isolate_assertions} TransformSetCoverToCDPC<T(!new)>(instance:SetSystemInstance<T>, ghost weight:T -> nat)
+method {:isolate_assertions} TransformSetCoverToCDPC<T(!new)>(
+    instance:SetSystemInstance<T>, ghost weight:T -> nat, ghost counter_in:nat := 0)
     returns (r:CDPCSetInstance<T>, ghost counter:nat)
   // Representation in
   requires instance.universe.DefaultUniverse() && instance.sets.DefaultUniverse()
@@ -37,11 +31,14 @@ method {:isolate_assertions} TransformSetCoverToCDPC<T(!new)>(instance:SetSystem
   // Representation out
   ensures r.questions.Valid() && r.fitness.Valid() && r.multiplicity.Valid() && r.privateQuestions.Valid()
   ensures r.Size(weight) <= BudgetSetCoverToCDPCOutputSize(instance.Size(weight))
+  ensures IsPolynomial(BudgetSetCoverToCDPCOutputSize)
   // State out
   ensures r.Model() == SetCoverToCDPC(instance.Model())
   ensures CDPCValidInstance(r.Model())
+  ensures SetCover(instance.Model()) <==> CDPC(r.Model())
   // Cost
-  ensures 0 < counter <= BudgetTransformSetCoverToCDPC(instance.Size(weight))
+  ensures counter_in < counter <= counter_in + BudgetTransformSetCoverToCDPC(instance.Size(weight))
+  ensures IsPolynomial(BudgetTransformSetCoverToCDPC)
 {
   var U, S, k := instance.universe, instance.sets, instance.k;
   subset_cardinality_bound_setset(S.Universe(), U.Model());
@@ -52,12 +49,12 @@ method {:isolate_assertions} TransformSetCoverToCDPC<T(!new)>(instance:SetSystem
   var source:SetSet<T>;
   var privateQuestion:Set<T>;
   var cardinalityS:nat;
-  source, privateQuestion, cardinalityS, counter := PrepareSourceSets(S, weight, n, bits, 0);
+  source, privateQuestion, cardinalityS, counter := PrepareSourceSets(S, weight, n, bits, counter_in);
   nat_bits_monotonic(cardinalityS, n);
   assert CostLessEqualNat(cardinalityS, k) <= 1+2*bits;
   var trivial:bool;
   trivial, counter := LessEqualNat(cardinalityS, k, counter);
-  assert counter <= 4*BudgetCDPCConstructionPrimitive(n, bits);
+  assert counter <= counter_in + 4*BudgetCDPCConstructionPrimitive(n, bits);
   if trivial {
     r, counter := HandlePositiveCase(privateQuestion, weight, n, bits, counter);
   } else {
@@ -66,9 +63,17 @@ method {:isolate_assertions} TransformSetCoverToCDPC<T(!new)>(instance:SetSystem
     }
     r, counter := HandleNontrivialCase(U, source, privateQuestion, cardinalityS, k, weight, n, bits, counter);
   }
-  assert 0 < counter <= BudgetTransformSetCoverToCDPCPhase(n, bits);
-  transform_set_cover_to_cdpc_input_bound(instance, weight);
-  transform_set_cover_to_cdpc_output_size_bound(instance, r, weight, n, bits);
+  assert counter_in < counter <= counter_in + BudgetTransformSetCoverToCDPCPhase(n, bits);
+  transform_sc_cdpc_input_bound(instance, weight);
+  transform_sc_cdpc_output_size_bound(instance, r, weight, n, bits);
+  assert counter_in < counter <= counter_in + BudgetTransformSetCoverToCDPC(instance.Size(weight));
+  set_cover_to_cdpc(instance.Model());
+  assert IsPolynomial(BudgetTransformSetCoverToCDPC) by {
+    transform_sc_cdpc_is_polynomial();
+  }
+  assert IsPolynomial(BudgetSetCoverToCDPCOutputSize) by {
+    sc_cdpc_output_size_is_polynomial();
+  }
 }
 
 // Remove the empty set, reserve it as the private question and count S
@@ -99,34 +104,7 @@ method PrepareSourceSets<T(!new)>(S:SetSet<T>, ghost weight:T -> nat, ghost n:na
   cardinalityS, counter := noemptyS.Count(counter, context);
 }
 
-method AddPrivateQuestion<T(!new)>(
-    S:SetSet<T>, privateQuestion:Set<T>, ghost weight:T -> nat, ghost n:nat, ghost bits:nat, ghost counter_in:nat)
-    returns (questions:SetSet<T>, ghost counter:nat)
-  requires 1 <= n && NatBits(CDPCConstructionValueBound(n)) <= bits
-  requires S.ULeafBits(weight) <= bits
-  requires privateQuestion.ULeafBits(weight) <= bits
-  requires S.UCardinality() < n && S.UCardinality1() <= n
-  requires privateQuestion.Valid() && privateQuestion.UVolumeBound() <= n
-  requires S.Valid()
-  ensures questions.Valid()
-  ensures counter_in < counter
-  ensures counter <= counter_in + BudgetCDPCConstructionPrimitive(n, bits)
-  ensures questions.Model() == S.Model()+{privateQuestion.Model()}
-  ensures questions.UCardinality() <= S.UCardinality()+1
-  ensures questions.UCardinality1() <= n
-  ensures questions.ULeafBits(weight) <= bits
-  ensures questions.SizeBound(weight) <= CDPCConstructionSizeBound(n, bits)
-{
-  S.u_volume_bound(n, n);
-  ghost var context := SetContext(weight, CDPCConstructionSizeBound(n, bits));
-  cdpc_construction_bounds(n, bits);
-  questions := S;
-  questions, counter := questions.Add(privateQuestion, counter_in, context);
-  questions.u_volume_bound(n, n);
-  questions.u_size_bound(n*(1+n), bits, weight);
-}
-
-method BuildQuestionSets<T(!new)>(
+method {:isolate_assertions} BuildQuestionSets<T(!new)>(
     S:SetSet<T>, privateQuestion:Set<T>, ghost weight:T -> nat, ghost n:nat, ghost bits:nat, ghost counter_in:nat)
     returns (questions:SetSet<T>, privateQuestions:SetSet<T>, ghost counter:nat)
   requires 1 <= n && NatBits(CDPCConstructionValueBound(n)) <= bits
@@ -145,7 +123,13 @@ method BuildQuestionSets<T(!new)>(
 {
   ghost var context := SetContext(weight, CDPCConstructionSizeBound(n, bits));
   cdpc_construction_bounds(n, bits);
-  questions, counter := AddPrivateQuestion(S, privateQuestion, weight, n, bits, counter_in);
+  S.u_volume_bound(n, n);
+  questions, counter := S.Add(privateQuestion, counter_in, context);
+  assert questions.SizeBound(weight) <= CDPCConstructionSizeBound(n, bits) by {
+    questions.u_volume_bound(n, n);
+    questions.u_size_bound(n*(1+n), bits, weight);
+    assert questions.EntryWidth(bits) <= MapEntryWidth(bits);
+  }
   privateQuestions, counter := NewSetSet(counter);
   privateQuestions, counter := privateQuestions.Add(privateQuestion, counter, context);
   assert privateQuestions.SizeBound(weight) <= CDPCConstructionSizeBound(n, bits) by {
@@ -292,11 +276,12 @@ method {:isolate_assertions} HandleNontrivialCase<T(!new)>(
   assert setBase.USizeBound(weight, BoolBits) <= CDPCConstructionSizeBound(n, bits) - bits;
   assert counter <= counter_in + 11*primitiveBudget + n*BudgetCandidateStep(n, bits) + n*BudgetQuestionStep(n, bits);
 
-  fitness, multiplicity, counter := BuildSetCandidates(U, S, setBase, fitness, multiplicity, omega, U.Cardinality(), weight, n, bits, counter);
+  set_population_empty(U.Model(), S.Model(), omega, fitness.Model(), multiplicity.Model());
+  fitness, multiplicity, counter := BuildSetCandidates(S, setBase, fitness, multiplicity, U.Cardinality(), weight, n, bits, counter);
   assert counter <= counter_in + 12*primitiveBudget + n*BudgetCandidateStep(n, bits) + n*BudgetQuestionStep(n, bits) + n*BudgetSetCandidateStep(n, bits);
   ghost var preNullFitness := fitness.Model();
   ghost var preNullMultiplicity := multiplicity.Model();
-  fitness, multiplicity, counter := AddNullCandidate(S, nullCandidate, fitness, multiplicity, nullMultiplicity, U.Cardinality() + S.Cardinality(), weight, n, bits, counter);
+  fitness, multiplicity, counter := AddNullCandidate(S.Model(), nullCandidate, fitness, multiplicity, nullMultiplicity, U.Cardinality() + S.Cardinality(), weight, n, bits, counter);
   assert counter <= counter_in + 14*primitiveBudget + n*BudgetCandidateStep(n, bits) + n*BudgetQuestionStep(n, bits) + n*BudgetSetCandidateStep(n, bits);
   fitness.u_volume_bound(n, n, n);
   fitness.u_size_bound(n*(1+n*(1+n)), bits, weight, BoolBits, BoolBits);
@@ -402,9 +387,9 @@ method {:isolate_assertions} BuildElementCandidates<T(!new)>(U:Set<T>, S:SetSet<
 }
 
 // Add a candidate type for every set in S, with multiplicity 1, derived from setBase.
-method {:isolate_assertions} BuildSetCandidates<T(!new)>(U:Set<T>, S:SetSet<T>, setBase:Map_Set_T<T, bool>,
+method {:isolate_assertions} BuildSetCandidates<T(!new)>(S:SetSet<T>, setBase:Map_Set_T<T, bool>,
     fitness_in:Map_MapSet_T<T, bool, bool>, multiplicity_in:Map_MapSet_T<T, bool, nat>,
-    ghost omega:nat, ghost population:nat, ghost weight:T -> nat, ghost n:nat, ghost bits:nat, ghost counter_in:nat)
+    ghost population:nat, ghost weight:T -> nat, ghost n:nat, ghost bits:nat, ghost counter_in:nat)
     returns (fitness:Map_MapSet_T<T, bool, bool>, multiplicity:Map_MapSet_T<T, bool, nat>, ghost counter:nat)
   // Representation in
   requires 1 <= n && NatBits(CDPCConstructionValueBound(n)) <= bits
@@ -423,7 +408,7 @@ method {:isolate_assertions} BuildSetCandidates<T(!new)>(U:Set<T>, S:SetSet<T>, 
   // State in
   requires {} !in S.Model()
   requires setBase.Model() == SetCoverToCDPCNullCandidate(S.Model())[{} := true]
-  requires ElementPopulationMatches(U.Model(), S.Model(), omega, fitness_in.Model(), multiplicity_in.Model())
+  requires SetPopulationMatches(S.Model(), {}, multiplicity_in.Model(), fitness_in.Model(), multiplicity_in.Model())
   requires forall candidate | candidate in multiplicity_in.Model() :: multiplicity_in.Model()[candidate] <= CDPCConstructionValueBound(n)
   // Representation out
   ensures fitness.Valid() && multiplicity.Valid()
@@ -448,10 +433,7 @@ method {:isolate_assertions} BuildSetCandidates<T(!new)>(U:Set<T>, S:SetSet<T>, 
   var remainingSelectedQuestions:SetSet<T> := S;
   var remainingSelectedQuestionsEmpty:bool;
   remainingSelectedQuestionsEmpty, counter := remainingSelectedQuestions.IsEmpty(counter_in, context);
-  assert SetPopulationMatches(S.Model(), S.Model() - remainingSelectedQuestions.Model(), multiplicity_in.Model(), fitness.Model(), multiplicity.Model()) by {
-    assert S.Model() - remainingSelectedQuestions.Model() == {};
-    set_population_empty(U.Model(), S.Model(), omega, fitness_in.Model(), multiplicity_in.Model());
-  }
+  assert S.Model() - remainingSelectedQuestions.Model() == {};
   ghost var setStart := counter;
   linear_loop_budget_zero(setStart, BudgetSetCandidateStep(n, bits));
   while !remainingSelectedQuestionsEmpty
@@ -484,7 +466,7 @@ method {:isolate_assertions} BuildSetCandidates<T(!new)>(U:Set<T>, S:SetSet<T>, 
 }
 
 // Insert the precomputed null candidate with multiplicity omega^2.
-method {:isolate_assertions} AddNullCandidate<T(!new)>(S:SetSet<T>, nullCandidate:Map_Set_T<T, bool>,
+method {:isolate_assertions} AddNullCandidate<T(!new)>(ghost S:set<set<T>>, nullCandidate:Map_Set_T<T, bool>,
     fitness_in:Map_MapSet_T<T, bool, bool>, multiplicity_in:Map_MapSet_T<T, bool, nat>,
     nullMultiplicity:nat, ghost population:nat, ghost weight:T -> nat, ghost n:nat, ghost bits:nat, ghost counter_in:nat)
     returns (fitness:Map_MapSet_T<T, bool, bool>,
@@ -502,7 +484,7 @@ method {:isolate_assertions} AddNullCandidate<T(!new)>(S:SetSet<T>, nullCandidat
   requires fitness_in.UCardinalityKeys() <= n && multiplicity_in.UCardinalityKeys() <= n
   requires fitness_in.UCardinalityKeysKeys() <= n && multiplicity_in.UCardinalityKeysKeys() <= n
   // State in
-  requires nullCandidate.Model() == SetCoverToCDPCNullCandidate(S.Model())
+  requires nullCandidate.Model() == SetCoverToCDPCNullCandidate(S)
   requires forall candidate | candidate in multiplicity_in.Model() :: multiplicity_in.Model()[candidate] <= CDPCConstructionValueBound(n)
   requires nullMultiplicity <= CDPCConstructionValueBound(n)
   // Representation out
@@ -514,8 +496,8 @@ method {:isolate_assertions} AddNullCandidate<T(!new)>(S:SetSet<T>, nullCandidat
   ensures fitness.ULeafBits(weight, BoolBits, BoolBits) <= bits
   ensures multiplicity.ULeafBits(weight, BoolBits, NatBits) <= bits
   // State out
-  ensures fitness.Model() == fitness_in.Model()[SetCoverToCDPCNullCandidate(S.Model()) := true]
-  ensures multiplicity.Model() == multiplicity_in.Model()[SetCoverToCDPCNullCandidate(S.Model()) := nullMultiplicity]
+  ensures fitness.Model() == fitness_in.Model()[SetCoverToCDPCNullCandidate(S) := true]
+  ensures multiplicity.Model() == multiplicity_in.Model()[SetCoverToCDPCNullCandidate(S) := nullMultiplicity]
   ensures forall candidate | candidate in multiplicity.Model() :: multiplicity.Model()[candidate] <= CDPCConstructionValueBound(n)
   // Cost
   ensures counter_in < counter
@@ -533,7 +515,7 @@ method {:isolate_assertions} AddNullCandidate<T(!new)>(S:SetSet<T>, nullCandidat
 
 // Build one element's answer map and add its multiplicity, merging coincident candidates.
 method {:isolate_assertions} AddElementCandidate<T(!new)>(
-    U:Set<T>,
+    ghost U:Set<T>,
     remainingElements_in:Set<T>,
     fitness_in:Map_MapSet_T<T, bool, bool>,
     multiplicity_in:Map_MapSet_T<T, bool, nat>,
@@ -633,7 +615,7 @@ method {:isolate_assertions} AddSetCandidate<T(!new)>(
     setBase:Map_Set_T<T, bool>,
     fitness_in:Map_MapSet_T<T, bool, bool>,
     multiplicity_in:Map_MapSet_T<T, bool, nat>,
-    S:SetSet<T>,
+    ghost S:SetSet<T>,
     ghost baseMultiplicity:map<Candidate<set<T>>, nat>,
     ghost weight:T -> nat, ghost n:nat, ghost bits:nat, ghost counter_in:nat)
     returns (remainingSelectedQuestions:SetSet<T>,
@@ -804,7 +786,7 @@ method {:isolate_assertions} BuildCandidateAnswers<T(!new)>(
 }
 
 method {:isolate_assertions} BuildCandidateAnswerStep<T(!new)>(
-    S:SetSet<T>,
+    ghost S:SetSet<T>,
     remainingQuestions_in:SetSet<T>,
     candidate_in:Map_Set_T<T, bool>,
     kind:CandidateAnswerKind<T>,
@@ -908,11 +890,6 @@ lemma rational_unit_models()
 {}
 
 // Pure-model predicates and lemmas supporting exact population correspondence.
-ghost function {:opaque} ElementFiber<T(!new)>(processed:set<T>, S:set<set<T>>, candidate:Candidate<set<T>>):set<T>
-{
-  set u | u in processed && SetCoverToCDPCElementCandidate(S, u) == candidate
-}
-
 ghost predicate {:opaque} ElementPopulationMatches<T(!new)>(
     processed:set<T>, S:set<set<T>>, omega:nat,
     fitness:map<Candidate<set<T>>, bool>, multiplicity:map<Candidate<set<T>>, nat>)
@@ -965,7 +942,7 @@ lemma element_population_step<T(!new)>(
     multiplicity == multiplicity_in[cand := newCount]
   ensures ElementPopulationMatches(processed + {element}, S, omega, fitness, multiplicity)
 {
-  reveal ElementPopulationMatches(), ElementFiber();
+  reveal ElementPopulationMatches();
   var processed' := processed + {element};
   var cand := SetCoverToCDPCElementCandidate(S, element);
   assert fitness.Keys == SetCoverToCDPCElementTypes(processed', S);
@@ -1058,7 +1035,7 @@ lemma {:isolate_assertions} cdpc_nontrivial_model_equality<T(!new)>(
     ensures r.fitness[c] == target.fitness[c]
     ensures r.multiplicity[c] == target.multiplicity[c]
   {
-    reveal SetCoverToCDPCCandidateMultiplicity(), ElementFiber();
+    reveal SetCoverToCDPCCandidateMultiplicity();
     if c == nullCand {
       assert r.fitness[c] && target.fitness[c];
       assert r.multiplicity[c] == omega * omega == target.multiplicity[c];
@@ -1066,17 +1043,11 @@ lemma {:isolate_assertions} cdpc_nontrivial_model_equality<T(!new)>(
       var u :| u in U && SetCoverToCDPCElementCandidate(S, u) == c;
       assert u in ElementFiber(U, S, c);
       assert ElementFiber(U, S, c) != {};
-      assert ElementFiber(U, S, c) == (set x | x in U && SetCoverToCDPCElementCandidate(S, x) == c);
       assert r.multiplicity[c] == preNullMultiplicity[c] == elementMultiplicity[c];
     } else {
       assert c in setTypes;
       var s :| s in S && SetCoverToCDPCSetCandidate(S, s) == c;
       assert c[{}];
-      assert (set x | x in U && SetCoverToCDPCElementCandidate(S, x) == c) == {} by {
-        forall x | x in U
-          ensures SetCoverToCDPCElementCandidate(S, x) != c
-        { assert !SetCoverToCDPCElementCandidate(S, x)[{}]; }
-      }
       assert r.multiplicity[c] == preNullMultiplicity[c] == 1 == target.multiplicity[c];
     }
   }

@@ -1,17 +1,16 @@
-include "../Budgets/CDPCBudgets.dfy"
+include "../Budgets/BudgetsCDPC.dfy"
 include "../Collections/ConcreteInterview.dfy"
 include "VerificationCDPCHelpers.dfy"
 
 /*
-To prove the NP membership of CDPC, we need to demonstrate the following:
-(1) Short-certificate completeness: Every positive instance has a polynomial correct certificate.
-(2) Absence of false positives: No admissible certificate wrongly accepts a negative instance.
-(3) Complete polynomial verification: The verifier runs in polynomial time (with respect to the
-    instance and the certificate), including rejects, for every instance and certificate.
-CDPCHasShortCertificate partly* proves (1).
-VerifyCDPC proves (2) and partly* (3).
-*For (1) and (3), here we prove a Budget...(instance) bound, which then is proven polynomial with
-the generic predicate IsPolynomial in CDPCBudgets.dfy.
+NP membership of binary multiplicity-based CDPC in the weighted counter model:
+(1) Short-certificate completeness: every positive valid instance has a correct
+    interview certificate whose size is bounded by a polynomial in the instance size.
+(2) Absence of false positives: no interview wrongly accepts a negative instance.
+(3) Total polynomial verification: the verifier runs in polynomial time in the
+    combined instance + certificate size on all inputs, including rejects.
+CDPCHasShortCertificate proves (1), and VerifyCDPC proves (2) and (3),
+including IsPolynomial witnesses from BudgetsCDPC.dfy.
 */
 
 // Every positive instance has an initialized, correct certificate of polynomial size.
@@ -24,7 +23,11 @@ ghost method CDPCHasShortCertificate<Q(!new)>(
   ensures CDPCCertificate(instance.Model(), certificate.Model())
   ensures forall weight:Q -> nat ::
     certificate.Size(weight) <= BudgetCDPCCertificateSize(instance.Size(weight))
+  ensures IsPolynomial(BudgetCDPCCertificateSize)
 {
+  assert IsPolynomial(BudgetCDPCCertificateSize) by {
+    cdpc_certificate_size_is_polynomial();
+  }
   var questions, fitness := instance.questions, instance.fitness;
   var tree :| CDPCCertificate(instance.Model(), tree);
   certificate := new ConcreteInterview<Q>(tree);
@@ -44,7 +47,7 @@ ghost method CDPCHasShortCertificate<Q(!new)>(
 
 // Polynomial verification of certificates, ensuring the absence of false positives.
 method VerifyCDPC<Q(!new)>(
-    instance:CDPCInstance<Q>, certificate:Interview<Q>, ghost weight:Q -> nat)
+    instance:CDPCInstance<Q>, certificate:Interview<Q>, ghost weight:Q -> nat, ghost counter_in:nat := 0)
     returns (accepted:bool, ghost counter:nat)
   // Representation in
   requires instance.questions.DefaultUniverse() && instance.fitness.DefaultUniverse() && instance.multiplicity.DefaultUniverse() && instance.privateQuestions.DefaultUniverse()
@@ -54,8 +57,12 @@ method VerifyCDPC<Q(!new)>(
   ensures accepted == CDPCCertificate(instance.Model(), certificate.Model())
   ensures accepted ==> CDPC(instance.Model())
   // Cost
-  ensures 0 < counter <= BudgetVerifyCDPC(CDPCInputSize(instance, certificate, weight))
+  ensures counter_in < counter <= counter_in + BudgetVerifyCDPC(CDPCInputSize(instance, certificate, weight))
+  ensures IsPolynomial(BudgetVerifyCDPC)
 {
+  assert IsPolynomial(BudgetVerifyCDPC) by {
+    verify_cdpc_is_polynomial();
+  }
   var questions, fitness, multiplicity, privateQuestions, thresholds :=
     instance.questions, instance.fitness, instance.multiplicity, instance.privateQuestions, instance.thresholds;
   verify_cdpc_input_bound(instance, certificate, weight);
@@ -64,7 +71,7 @@ method VerifyCDPC<Q(!new)>(
   ghost var n := CDPCInputSizeBound(instance, certificate, weight);
   ghost var primitiveBudget := BudgetOperation(n);
 
-  accepted, counter := CheckInterviewFits(questions, questions, certificate, n, weight, 0);
+  accepted, counter := CheckInterviewFits(questions, questions, certificate, n, weight, counter_in);
   nonnegative_product_monotonic(certificate.NodeCount(), 6*primitiveBudget, n, 6*primitiveBudget);
   if !accepted {
     return false, counter;
@@ -156,7 +163,7 @@ method {:isolate_assertions} VerifyCDPCCore<Q(!new)>(
   requires candidates.Valid()
   requires fitness.Valid()
   requires multiplicity.Valid()
-  requires privateQuestions.DefaultUniverse()
+  requires privateQuestions.Valid()
   requires candidates.Keys() <= fitness.Keys()
   requires candidates.Keys() <= multiplicity.Keys()
   requires candidates.Within(rootCandidates)
@@ -267,7 +274,7 @@ method CheckCDPCBranch<Q(!new)>(
   requires candidates.Valid()
   requires fitness.Valid()
   requires multiplicity.Valid()
-  requires privateQuestions.DefaultUniverse()
+  requires privateQuestions.Valid()
   requires candidates.Keys() <= fitness.Keys()
   requires candidates.Keys() <= multiplicity.Keys()
   requires candidates.Within(rootCandidates)

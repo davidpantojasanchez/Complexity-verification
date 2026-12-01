@@ -1,3 +1,4 @@
+include "BudgetsRelabeling.dfy"
 include "../Foundations/RepresentationBounds.dfy"
 include "../Problems/CDPCRepresentation.dfy"
 include "../Problems/CDPCLemmas.dfy"
@@ -22,31 +23,71 @@ and HasPolynomialBound predicates.
 // Main results
 
 lemma verify_cdpc_is_polynomial()
-  ensures HasPolynomialBound((n:nat) => true, (n:nat) => n, BudgetVerifyCDPC, VerifyCDPCBudgetCoefficient, 18)
-  ensures IsPolynomial((n:nat) => true, (n:nat) => n, BudgetVerifyCDPC)
+  ensures HasPolynomialBound(BudgetVerifyCDPC, VerifyCDPCBudgetCoefficient, 18)
+  ensures IsPolynomial(BudgetVerifyCDPC)
+  ensures IsMonotonic(BudgetVerifyCDPC)
 {
-  polynomial_witness((n:nat) => true, (n:nat) => n, BudgetVerifyCDPC, VerifyCDPCBudgetCoefficient, 18);
+  polynomial_witness(BudgetVerifyCDPC, VerifyCDPCBudgetCoefficient, 18);
+  power_budget_is_monotonic(BudgetVerifyCDPC, VerifyCDPCBudgetCoefficient, 18);
 }
 
 lemma cdpc_certificate_size_is_polynomial()
-  ensures HasPolynomialBound((n:nat) => true, (n:nat) => n, BudgetCDPCCertificateSize, CDPCCertificateSizeCoefficient, 3)
-  ensures IsPolynomial((n:nat) => true, (n:nat) => n, BudgetCDPCCertificateSize)
+  ensures HasPolynomialBound(BudgetCDPCCertificateSize, CDPCCertificateSizeCoefficient, 3)
+  ensures IsPolynomial(BudgetCDPCCertificateSize)
+  ensures IsMonotonic(BudgetCDPCCertificateSize)
 {
-  polynomial_witness((n:nat) => true, (n:nat) => n, BudgetCDPCCertificateSize, CDPCCertificateSizeCoefficient, 3);
+  polynomial_witness(BudgetCDPCCertificateSize, CDPCCertificateSizeCoefficient, 3);
+  power_budget_is_monotonic(BudgetCDPCCertificateSize, CDPCCertificateSizeCoefficient, 3);
 }
 
-lemma transform_set_cover_to_cdpc_is_polynomial()
-  ensures HasPolynomialBound((n:nat) => true, (n:nat) => n, BudgetTransformSetCoverToCDPC, SetCoverToCDPCBudgetCoefficient, 56)
-  ensures IsPolynomial((n:nat) => true, (n:nat) => n, BudgetTransformSetCoverToCDPC)
+// Optional corollary (not strictly required under Arora-Barak's |x| + |u| bound):
+// polynomiality of verification time in instance size alone for short certificates.
+lemma verify_cdpc_short_is_polynomial()
+  ensures HasPolynomialBound(BudgetVerifyCDPCShort,
+    ShortCertificateTimeCoefficient(VerifyCDPCBudgetCoefficient, 18, CDPCCertificateSizeCoefficient), 54)
+  ensures IsPolynomial(BudgetVerifyCDPCShort)
 {
-  polynomial_witness((n:nat) => true, (n:nat) => n, BudgetTransformSetCoverToCDPC, SetCoverToCDPCBudgetCoefficient, 56);
+  reveal BudgetVerifyCDPCShort();
+  verify_cdpc_is_polynomial();
+  short_certificate_time_is_polynomial(
+    BudgetVerifyCDPCShort, VerifyCDPCBudgetCoefficient, 18,
+    CDPCCertificateSizeCoefficient, 3);
 }
 
-lemma set_cover_to_cdpc_output_size_is_polynomial()
-  ensures HasPolynomialBound((n:nat) => true, (n:nat) => n, BudgetSetCoverToCDPCOutputSize, SetCoverToCDPCOutputSizeCoefficient, 20)
-  ensures IsPolynomial((n:nat) => true, (n:nat) => n, BudgetSetCoverToCDPCOutputSize)
+lemma transform_sc_cdpc_is_polynomial()
+  ensures HasPolynomialBound(BudgetTransformSetCoverToCDPC, SetCoverToCDPCBudgetCoefficient, 56)
+  ensures IsPolynomial(BudgetTransformSetCoverToCDPC)
+  ensures IsMonotonic(BudgetTransformSetCoverToCDPC)
 {
-  polynomial_witness((n:nat) => true, (n:nat) => n, BudgetSetCoverToCDPCOutputSize, SetCoverToCDPCOutputSizeCoefficient, 20);
+  polynomial_witness(BudgetTransformSetCoverToCDPC, SetCoverToCDPCBudgetCoefficient, 56);
+  power_budget_is_monotonic(BudgetTransformSetCoverToCDPC, SetCoverToCDPCBudgetCoefficient, 56);
+}
+
+lemma sc_cdpc_output_size_is_polynomial()
+  ensures HasPolynomialBound(BudgetSetCoverToCDPCOutputSize, SetCoverToCDPCOutputSizeCoefficient, 20)
+  ensures IsPolynomial(BudgetSetCoverToCDPCOutputSize)
+  ensures IsMonotonic(BudgetSetCoverToCDPCOutputSize)
+{
+  polynomial_witness(BudgetSetCoverToCDPCOutputSize, SetCoverToCDPCOutputSizeCoefficient, 20);
+  power_budget_is_monotonic(BudgetSetCoverToCDPCOutputSize, SetCoverToCDPCOutputSizeCoefficient, 20);
+}
+
+lemma relabel_cdpc_is_polynomial()
+  ensures HasPolynomialBound(BudgetRelabelCDPC, RelabelCDPCBudgetCoefficient, 44)
+  ensures IsPolynomial(BudgetRelabelCDPC)
+  ensures IsMonotonic(BudgetRelabelCDPC)
+{
+  polynomial_witness(BudgetRelabelCDPC, RelabelCDPCBudgetCoefficient, 44);
+  power_budget_is_monotonic(BudgetRelabelCDPC, RelabelCDPCBudgetCoefficient, 44);
+}
+
+lemma relabel_cdpc_output_size_is_polynomial()
+  ensures HasPolynomialBound(BudgetRelabelCDPCOutputSize, RelabelCDPCOutputSizeCoefficient, 12)
+  ensures IsPolynomial(BudgetRelabelCDPCOutputSize)
+  ensures IsMonotonic(BudgetRelabelCDPCOutputSize)
+{
+  polynomial_witness(BudgetRelabelCDPCOutputSize, RelabelCDPCOutputSizeCoefficient, 12);
+  power_budget_is_monotonic(BudgetRelabelCDPCOutputSize, RelabelCDPCOutputSizeCoefficient, 12);
 }
 
 // Other results and auxiliary lemmas
@@ -54,16 +95,19 @@ lemma set_cover_to_cdpc_output_size_is_polynomial()
 // Bounds in canonical sizes
 
 // With a short certificate, the verifier budget is bounded in the instance size alone.
+// Optional corollary (not strictly required under Arora-Barak's |x| + |u| bound).
 lemma verify_cdpc_short_input_bound<Q(!new)>(instance:CDPCInstance<Q>, interview:Interview<Q>, weight:Q -> nat)
   requires interview.Size(weight) <= BudgetCDPCCertificateSize(instance.Size(weight))
-  ensures var instanceSize := instance.Size(weight);
-    var input := CDPCInputSize(instance, interview, weight);
-    BudgetVerifyCDPC(input) <= VerifyCDPCBudgetCoefficient*NatPower(5, 18)*NatPower(instanceSize+1, 54)
+  ensures BudgetVerifyCDPC(CDPCInputSize(instance, interview, weight)) <=
+    BudgetVerifyCDPCShort(instance.Size(weight))
 {
-  var instanceSize := instance.Size(weight);
-  var input := CDPCInputSize(instance, interview, weight);
-  weighted_monomial_bound(instanceSize, instanceSize, 1, 3, 1);
-  polynomial_size_substitution(instanceSize, input, BudgetVerifyCDPC(input), 4, 3, VerifyCDPCBudgetCoefficient, 18);
+  reveal BudgetVerifyCDPCShort();
+  verify_cdpc_is_polynomial();
+  cdpc_certificate_size_is_polynomial();
+  short_certificate_time_bound(
+    BudgetVerifyCDPC, BudgetCDPCCertificateSize,
+    VerifyCDPCBudgetCoefficient, 18, CDPCCertificateSizeCoefficient, 3,
+    instance.Size(weight), interview.Size(weight));
 }
 
 lemma verify_cdpc_input_bound<Q(!new)>(instance:CDPCInstance<Q>, interview:Interview<Q>, weight:Q -> nat)
@@ -108,7 +152,7 @@ lemma cdpc_certificate_instance_size_bound<Q(!new)>(instance:CDPCInstance<Q>, ce
   polynomial_product_bound(n, nodes, 1+bits, 3, 1, 2, 1);
 }
 
-lemma transform_set_cover_to_cdpc_input_bound<T(!new)>(instance:SetSystemInstance<T>, weight:T -> nat)
+lemma transform_sc_cdpc_input_bound<T(!new)>(instance:SetSystemInstance<T>, weight:T -> nat)
   requires instance.universe.DefaultUniverse() && instance.sets.DefaultUniverse()
   ensures BudgetTransformSetCoverToCDPCPhase(instance.universe.Cardinality()+instance.sets.Cardinality()+1,
     CDPCConstructionLeafBound(instance.universe, instance.sets, instance.k, weight)) <=
@@ -123,7 +167,7 @@ lemma transform_set_cover_to_cdpc_input_bound<T(!new)>(instance:SetSystemInstanc
   polynomial_size_substitution(input, n+bits, BudgetTransformSetCoverToCDPCPhase(n, bits), 12, 4, 2000000, 14);
 }
 
-lemma transform_set_cover_to_cdpc_output_size_bound<T(!new)>(
+lemma transform_sc_cdpc_output_size_bound<T(!new)>(
     instance:SetSystemInstance<T>, r:CDPCSetInstance<T>, weight:T -> nat, n:nat, bits:nat)
   requires instance.universe.DefaultUniverse() && instance.sets.DefaultUniverse()
   requires n == instance.universe.Cardinality()+instance.sets.Cardinality()+1
@@ -398,6 +442,92 @@ lemma cdpc_construction_multiplicity_bound(previous:nat, omega:nat, processed:na
   nonnegative_product_monotonic(processed+1, omega, n, 2*n*n);
 }
 
+lemma cdpc_set_instance_size_bound_polynomial<T>(instance:CDPCSetInstance<T>, weight:T -> nat)
+  ensures instance.SizeBound(weight) <= 35*NatPower(instance.Size(weight)+1, 4)
+{
+  reveal instance.SizeBound();
+  var size := instance.Size(weight);
+  polynomial_base_monotonic(instance.questions.Size(weight)+1, size+1, 3);
+  polynomial_degree_weaken(size, instance.questions.SizeBound(weight), 7, 3, 4);
+  polynomial_base_monotonic(instance.privateQuestions.Size(weight)+1, size+1, 3);
+  polynomial_degree_weaken(size, instance.privateQuestions.SizeBound(weight), 7, 3, 4);
+  polynomial_base_monotonic(instance.fitness.Size(weight, BoolBits, BoolBits)+1, size+1, 4);
+  polynomial_base_monotonic(instance.multiplicity.Size(weight, BoolBits, NatBits)+1, size+1, 4);
+  polynomial_sum_bound(size, instance.questions.SizeBound(weight), instance.privateQuestions.SizeBound(weight), 7, 7, 4, 4, 4);
+  polynomial_sum_bound(size, instance.fitness.SizeBound(weight, BoolBits, BoolBits),
+    instance.multiplicity.SizeBound(weight, BoolBits, NatBits), 10, 10, 4, 4, 4);
+  polynomial_sum_bound(size,
+    instance.questions.SizeBound(weight)+instance.privateQuestions.SizeBound(weight),
+    instance.fitness.SizeBound(weight, BoolBits, BoolBits)+instance.multiplicity.SizeBound(weight, BoolBits, NatBits),
+    14, 20, 4, 4, 4);
+  monomial_bound(5+CDPCThresholdsBits(instance.thresholds), size, 1, 4);
+  assert 5+CDPCThresholdsBits(instance.thresholds) <= NatPower(size+1, 4) by {
+    assert NatPower(5+CDPCThresholdsBits(instance.thresholds), 1) == 5+CDPCThresholdsBits(instance.thresholds) by {
+      assert NatPower(5+CDPCThresholdsBits(instance.thresholds), 0) == 1;
+    }
+  }
+  polynomial_sum_bound(size,
+    instance.questions.SizeBound(weight)+instance.privateQuestions.SizeBound(weight)+
+      instance.fitness.SizeBound(weight, BoolBits, BoolBits)+instance.multiplicity.SizeBound(weight, BoolBits, NatBits),
+    5+CDPCThresholdsBits(instance.thresholds), 34, 1, 4, 4, 4);
+}
+
+lemma relabel_cdpc_input_bound<T>(instance:CDPCSetInstance<T>, weight:T -> nat)
+  ensures BudgetRelabelCDPCPhase(instance.SizeBound(weight)) <= BudgetRelabelCDPC(instance.Size(weight))
+{
+  var L := instance.Size(weight);
+  var n := instance.SizeBound(weight);
+  cdpc_set_instance_size_bound_polynomial(instance, weight);
+  relabel_phase_polynomials(n);
+  polynomial_sum_bound(n, BudgetNumberSetsPhase(n), BudgetRelabelSetSetPhase(n), 3000, 3500, 10, 10, 10);
+  polynomial_sum_bound(n, BudgetNumberSetsPhase(n)+BudgetRelabelSetSetPhase(n),
+    BudgetRelabelSetSetPhase(n), 6500, 3500, 10, 10, 10);
+  polynomial_sum_bound(n, BudgetRelabelCandidateTablePhase(n), BudgetRelabelCandidateTablePhase(n), 7500, 7500, 11, 11, 11);
+  polynomial_sum_bound(n,
+    BudgetNumberSetsPhase(n)+BudgetRelabelSetSetPhase(n)+BudgetRelabelSetSetPhase(n),
+    BudgetRelabelCandidateTablePhase(n)+BudgetRelabelCandidateTablePhase(n),
+    10000, 15000, 10, 11, 11);
+  polynomial_size_substitution(L, n, BudgetRelabelCDPCPhase(n), 35, 4, 25000, 11);
+}
+
+lemma relabel_cdpc_output_size_bound<T>(
+    instance:CDPCSetInstance<T>, output:CDPCInstance<nat>, weight:T -> nat)
+  requires output.questions.SizeBound(NatBits) <= RelabelSizeBound(instance.SizeBound(weight))
+  requires output.privateQuestions.SizeBound(NatBits) <= RelabelSizeBound(instance.SizeBound(weight))
+  requires output.fitness.SizeBound(NatBits, BoolBits, BoolBits) <= RelabelSizeBound(instance.SizeBound(weight))
+  requires output.multiplicity.SizeBound(NatBits, BoolBits, NatBits) <= RelabelSizeBound(instance.SizeBound(weight))
+  requires output.thresholds == instance.thresholds
+  ensures output.Size(NatBits) <= BudgetRelabelCDPCOutputSize(instance.Size(weight))
+{
+  var L := instance.Size(weight);
+  var n := instance.SizeBound(weight);
+  cdpc_set_instance_size_bound_polynomial(instance, weight);
+  relabel_bounds(n);
+  assert output.questions.Size(NatBits) <= 4*NatPower(n+1, 3);
+  assert output.privateQuestions.Size(NatBits) <= 4*NatPower(n+1, 3);
+  assert output.fitness.Size(NatBits, BoolBits, BoolBits) <= 4*NatPower(n+1, 3);
+  assert output.multiplicity.Size(NatBits, BoolBits, NatBits) <= 4*NatPower(n+1, 3);
+  assert 5+CDPCThresholdsBits(output.thresholds) <= n by { reveal instance.SizeBound(); }
+  monomial_bound(5+CDPCThresholdsBits(output.thresholds), n, 1, 3);
+  assert 5+CDPCThresholdsBits(output.thresholds) <= NatPower(n+1, 3) by {
+    assert NatPower(5+CDPCThresholdsBits(output.thresholds), 1) == 5+CDPCThresholdsBits(output.thresholds) by {
+      assert NatPower(5+CDPCThresholdsBits(output.thresholds), 0) == 1;
+    }
+  }
+  polynomial_sum_bound(n, output.questions.Size(NatBits), output.privateQuestions.Size(NatBits), 4, 4, 3, 3, 3);
+  polynomial_sum_bound(n, output.fitness.Size(NatBits, BoolBits, BoolBits),
+    output.multiplicity.Size(NatBits, BoolBits, NatBits), 4, 4, 3, 3, 3);
+  polynomial_sum_bound(n,
+    output.questions.Size(NatBits)+output.privateQuestions.Size(NatBits),
+    output.fitness.Size(NatBits, BoolBits, BoolBits)+output.multiplicity.Size(NatBits, BoolBits, NatBits),
+    8, 8, 3, 3, 3);
+  polynomial_sum_bound(n,
+    output.questions.Size(NatBits)+output.privateQuestions.Size(NatBits)+
+      output.fitness.Size(NatBits, BoolBits, BoolBits)+output.multiplicity.Size(NatBits, BoolBits, NatBits),
+    5+CDPCThresholdsBits(output.thresholds), 16, 1, 3, 3, 3);
+  polynomial_size_substitution(L, n, output.Size(NatBits), 35, 4, 17, 3);
+}
+
 // Public budgets in canonical sizes
 
 ghost function BudgetVerifyCDPC(n:nat):nat
@@ -406,11 +536,31 @@ ghost function BudgetVerifyCDPC(n:nat):nat
 ghost function BudgetCDPCCertificateSize(n:nat):nat
 { CDPCCertificateSizeCoefficient*NatPower(n+1, 3) }
 
+// Optional corollary (not strictly required under Arora-Barak's |x| + |u| bound):
+// polynomial verifier bound in instance size alone when given a short certificate.
+ghost function {:opaque} BudgetVerifyCDPCShort(n:nat):nat
+{
+  ShortCertificateTimeBound(
+    n, VerifyCDPCBudgetCoefficient, 18, CDPCCertificateSizeCoefficient, 3)
+}
+
 ghost function BudgetTransformSetCoverToCDPC(n:nat):nat
 { SetCoverToCDPCBudgetCoefficient*NatPower(n+1, 56) }
 
 ghost function BudgetSetCoverToCDPCOutputSize(n:nat):nat
 { SetCoverToCDPCOutputSizeCoefficient*NatPower(n+1, 20) }
+
+ghost function BudgetRelabelCDPC(n:nat):nat
+{ RelabelCDPCBudgetCoefficient*NatPower(n+1, 44) }
+
+ghost function BudgetRelabelCDPCOutputSize(n:nat):nat
+{ RelabelCDPCOutputSizeCoefficient*NatPower(n+1, 12) }
+
+ghost function BudgetRelabelCDPCPhase(n:nat):nat
+{
+  BudgetNumberSetsPhase(n) + BudgetRelabelSetSetPhase(n) + BudgetRelabelSetSetPhase(n) +
+    BudgetRelabelCandidateTablePhase(n) + BudgetRelabelCandidateTablePhase(n)
+}
 
 // Phase budgets and supporting measures
 
@@ -550,3 +700,7 @@ ghost const SetCoverToCDPCOutputSizeCoefficient:nat := 64*NatPower(13, 5)
 
 // Fixed certificate-size envelope in canonical instance size.
 ghost const CDPCCertificateSizeCoefficient:nat := 3
+
+// Fixed cost and output-size envelopes for CDPC relabeling.
+ghost const RelabelCDPCBudgetCoefficient:nat := 25000*NatPower(36, 11)
+ghost const RelabelCDPCOutputSizeCoefficient:nat := 17*NatPower(36, 3)

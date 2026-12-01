@@ -1,51 +1,47 @@
 include "../Problems/HittingSet.dfy"
 include "../Problems/SetCover.dfy"
+include "SetSystemIncidence.dfy"
 
 /*
 Reduction Hitting Set -> Set Cover.
 
-Together with TransformationHittingSetToSetCover.dfy and SetCoverBudgets.dfy,
+Together with TransformationHittingSetToSetCover.dfy and BudgetsSetCover.dfy,
 demonstrates the NP-hardness of Set Cover.
 
 HittingSetToSetCover is the transformation function, which is implemented via a
 method instrumented with a counter in TransformationHittingSetToSetCover.dfy.
 
-hitting_set_to_set_cover_correct is the lemma that demonstrates the mathematical
+hitting_set_to_set_cover is the lemma that demonstrates the mathematical
 correctness of the reduction.
 */
 
 ghost function HittingSetToSetCover<T>(instance:HittingSetModel<T>) : (r:SetCoverModel<set<T>>)
   requires HittingSetValidInstance(instance)
   ensures SetCoverValidInstance(r)
-  ensures {} !in instance.sets ==> r == SetSystemModel(instance.sets,
-    (set u | u in instance.universe :: IncidentSets(instance.sets, u)), instance.k)
+  ensures {} !in instance.sets ==> r == SetSystemModel(instance.sets, IncidenceFamily(instance.universe, instance.sets), instance.k)
 {
   var U, S := instance.universe, instance.sets;
   if {} in S then
     SetSystemModel(S, (set s | s in S :: {s}), 0) // The empty source set has no hitting set.
   else
     incidence_covers_setset(U, S);
-    SetSystemModel(S, (set u | u in U :: IncidentSets(S, u)), instance.k)
+    SetSystemModel(S, IncidenceFamily(U, S), instance.k)
 }
 
-lemma hitting_set_to_set_cover_correct<T(!new)>(instance:HittingSetModel<T>)
+lemma hitting_set_to_set_cover<T(!new)>(instance:HittingSetModel<T>)
   requires HittingSetValidInstance(instance)
   ensures HittingSet(instance) <==> SetCover(HittingSetToSetCover(instance))
 {
-  hitting_set_to_set_cover_forward(instance);
-  hitting_set_to_set_cover_backward(instance);
+  hs_sc_forward(instance);
+  hs_sc_backward(instance);
 }
-
-ghost function IncidentSets<T>(S:set<set<T>>, element:T) : (incidence:set<set<T>>)
-  ensures incidence <= S
-{ set s | s in S && element in s }
 
 lemma incidence_covers_setset<T>(U:set<T>, S:set<set<T>>)
   requires SetSystemMembersWithinUniverse(U, S)
   requires {} !in S
-  ensures IsCover(S, set u | u in U :: IncidentSets(S, u))
+  ensures IsCover(S, IncidenceFamily(U, S))
 {
-  var incidences := set u | u in U :: IncidentSets(S, u);
+  var incidences := IncidenceFamily(U, S);
   forall s | s in S
     ensures exists incidence | incidence in incidences :: s in incidence
   {
@@ -57,24 +53,7 @@ lemma incidence_covers_setset<T>(U:set<T>, S:set<set<T>>)
   }
 }
 
-lemma incidence_cardinality_bound_setsetset<T>(S:set<set<T>>, C:set<T>, CS:set<set<set<T>>>)
-  requires CS == (set x | x in C :: IncidentSets(S, x))
-  ensures |CS| <= |C|
-  decreases |C|
-{
-  if C == {} {
-    assert CS == {};
-  } else {
-    var x :| x in C;
-    var rest := C - {x};
-    var restIncidences := set y | y in rest :: IncidentSets(S, y);
-    incidence_cardinality_bound_setsetset(S, rest, restIncidences);
-    assert C == rest + {x};
-    assert CS == restIncidences + {IncidentSets(S, x)};
-  }
-}
-
-lemma hitting_set_to_set_cover_forward<T>(instance:HittingSetModel<T>)
+lemma hs_sc_forward<T>(instance:HittingSetModel<T>)
   requires HittingSetValidInstance(instance)
   ensures HittingSet(instance) ==> SetCover(HittingSetToSetCover(instance))
 {
@@ -83,7 +62,7 @@ lemma hitting_set_to_set_cover_forward<T>(instance:HittingSetModel<T>)
     var C :| C <= U && HittingSetCertificate(instance, C);
     assert {} !in S;
     var target := HittingSetToSetCover(instance);
-    var CS := set x | x in C :: IncidentSets(S, x);
+    var CS := IncidenceFamily(C, S);
 
     forall s | s in target.universe
       ensures exists incidence | incidence in CS :: s in incidence
@@ -138,7 +117,7 @@ lemma incidence_representatives<T(!new)>(U:set<T>, S:set<set<T>>, CS:set<set<set
   assert Image_set(C, encode) == CS;
 }
 
-lemma hitting_set_to_set_cover_backward<T(!new)>(instance:HittingSetModel<T>)
+lemma hs_sc_backward<T(!new)>(instance:HittingSetModel<T>)
   requires HittingSetValidInstance(instance)
   ensures SetCover(HittingSetToSetCover(instance)) ==> HittingSet(instance)
 {

@@ -1,5 +1,5 @@
 include "CDPC.dfy"
-include "../Arithmetic/Rationals.dfy"
+include "../Arithmetic/Rational.dfy"
 
 include "../Collections/Set.dfy"
 include "../Collections/Map.dfy"
@@ -37,7 +37,7 @@ datatype CDPCInstance<Q(==)> = CDPCInstance(questions:Set<Q>, fitness:Map_Map_T<
   }
 }
 
-// The compound-label representation still needs its pending label adapter.
+// Compound-label representation; see Transformations/RelabelCDPC.dfy for relabeling.
 datatype CDPCSetInstance<T(==)> = CDPCSetInstance(questions:SetSet<T>, fitness:Map_MapSet_T<T, bool, bool>,
   multiplicity:Map_MapSet_T<T, bool, nat>, privateQuestions:SetSet<T>, thresholds:CDPCThresholds<Rational>)
 {
